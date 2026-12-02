@@ -1,9 +1,16 @@
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { memo, useEffect, useState } from 'react'
-import { getResolvedTripWindow } from '../data/trip'
+import { TRIP_DATA } from '../data'
+
+type CountdownPhase =
+  | 'before'
+  | 'on_the_road'
+  | 'at_the_villa'
+  | 'heading_home'
+  | 'after'
 
 interface CountdownSnapshot {
-  phase: 'before' | 'during' | 'after'
+  phase: CountdownPhase
   days: number
   hours: number
   minutes: number
@@ -11,9 +18,14 @@ interface CountdownSnapshot {
   currentDay: number
 }
 
-function computeSnapshot(nowMs: number, startMs: number, endMs: number): CountdownSnapshot {
-  if (nowMs < startMs) {
-    const diffSec = Math.max(0, Math.floor((startMs - nowMs) / 1000))
+function computeSnapshot(nowMs: number): CountdownSnapshot {
+  const departMs = new Date(TRIP_DATA.departIso).getTime()
+  const arriveMs = new Date(TRIP_DATA.arriveIso).getTime()
+  const leaveMs = new Date(TRIP_DATA.leaveIso).getTime()
+  const homeMs = new Date(TRIP_DATA.homeIso).getTime()
+
+  if (nowMs < departMs) {
+    const diffSec = Math.max(0, Math.floor((departMs - nowMs) / 1000))
     const days = Math.floor(diffSec / 86400)
     const hours = Math.floor((diffSec % 86400) / 3600)
     const minutes = Math.floor((diffSec % 3600) / 60)
@@ -21,13 +33,49 @@ function computeSnapshot(nowMs: number, startMs: number, endMs: number): Countdo
     return { phase: 'before', days, hours, minutes, seconds, currentDay: 1 }
   }
 
-  if (nowMs <= endMs) {
-    const elapsedDays = Math.floor((nowMs - startMs) / 86400000) + 1
-    const currentDay = Math.min(3, Math.max(1, elapsedDays))
-    return { phase: 'during', days: 0, hours: 0, minutes: 0, seconds: 0, currentDay }
+  if (nowMs < arriveMs) {
+    return {
+      phase: 'on_the_road',
+      days: 0,
+      hours: 0,
+      minutes: 0,
+      seconds: 0,
+      currentDay: 1,
+    }
   }
 
-  return { phase: 'after', days: 0, hours: 0, minutes: 0, seconds: 0, currentDay: 3 }
+  if (nowMs < leaveMs) {
+    const elapsedDays = Math.floor((nowMs - departMs) / 86400000) + 1
+    const currentDay = Math.min(3, Math.max(1, elapsedDays))
+    return {
+      phase: 'at_the_villa',
+      days: 0,
+      hours: 0,
+      minutes: 0,
+      seconds: 0,
+      currentDay,
+    }
+  }
+
+  if (nowMs < homeMs) {
+    return {
+      phase: 'heading_home',
+      days: 0,
+      hours: 0,
+      minutes: 0,
+      seconds: 0,
+      currentDay: 3,
+    }
+  }
+
+  return {
+    phase: 'after',
+    days: 0,
+    hours: 0,
+    minutes: 0,
+    seconds: 0,
+    currentDay: 3,
+  }
 }
 
 const FlipDigit = memo(function FlipDigit({
@@ -65,7 +113,7 @@ const FlipDigit = memo(function FlipDigit({
                 : { opacity: 0, y: 8, rotateX: 55 }
             }
             transition={{ duration: 0.28, ease: 'easeOut' }}
-            className="tabular-lining font-display text-[26px] font-semibold tracking-tight text-ivory"
+            className="countdown-digit-glow tabular-lining font-display text-[26px] font-semibold tracking-tight text-ivory"
           >
             {formatted}
           </motion.span>
@@ -76,43 +124,58 @@ const FlipDigit = memo(function FlipDigit({
   )
 })
 
-export function CountdownTile() {
-  const { startDate, endDate } = getResolvedTripWindow()
-  const startMs = startDate.getTime()
-  const endMs = endDate.getTime()
+const PHASE_HEADER: Record<
+  CountdownPhase,
+  { eyebrow: string; badge: string; dotClass: string }
+> = {
+  before: {
+    eyebrow: 'until the convoy rolls out',
+    badge: '11 Dec · 10:00',
+    dotClass: 'bg-cyan shadow-[0_0_8px_#22D3EE]',
+  },
+  on_the_road: {
+    eyebrow: 'On the road',
+    badge: 'Convoy live',
+    dotClass: 'bg-cyan shadow-[0_0_8px_#22D3EE]',
+  },
+  at_the_villa: {
+    eyebrow: 'At the villa',
+    badge: 'In session',
+    dotClass: 'bg-magenta shadow-[0_0_8px_#FF2E93]',
+  },
+  heading_home: {
+    eyebrow: 'Heading home',
+    badge: 'Return convoy',
+    dotClass: 'bg-teal shadow-[0_0_8px_#14B8A6]',
+  },
+  after: {
+    eyebrow: 'Archive',
+    badge: 'Complete',
+    dotClass: 'bg-gold',
+  },
+}
 
+export function CountdownTile() {
   const [snap, setSnap] = useState<CountdownSnapshot>(() =>
-    computeSnapshot(Date.now(), startMs, endMs),
+    computeSnapshot(Date.now()),
   )
 
   useEffect(() => {
     const id = window.setInterval(() => {
-      setSnap(computeSnapshot(Date.now(), startMs, endMs))
+      setSnap(computeSnapshot(Date.now()))
     }, 1000)
     return () => window.clearInterval(id)
-  }, [startMs, endMs])
+  }, [])
+
+  const meta = PHASE_HEADER[snap.phase]
 
   return (
     <div className="glass-card col-span-2 p-5">
-      <div className="mb-3.5 flex items-center justify-between">
-        <span className="caps-label text-gold/90">
-          {snap.phase === 'before' && 'Wheels up in'}
-          {snap.phase === 'during' && 'Live weekend'}
-          {snap.phase === 'after' && 'Archive'}
-        </span>
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted">
-          <span
-            className={`h-1.5 w-1.5 rounded-full ${
-              snap.phase === 'during'
-                ? 'bg-magenta shadow-[0_0_8px_#FF2E93]'
-                : snap.phase === 'before'
-                  ? 'bg-cyan shadow-[0_0_8px_#22D3EE]'
-                  : 'bg-gold'
-            }`}
-          />
-          {snap.phase === 'before' && 'Mountain time'}
-          {snap.phase === 'during' && 'In session'}
-          {snap.phase === 'after' && 'Complete'}
+      <div className="mb-3.5 flex items-center justify-between gap-2">
+        <span className="caps-label text-gold/90">{meta.eyebrow}</span>
+        <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-muted">
+          <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
+          {meta.badge}
         </span>
       </div>
 
@@ -125,13 +188,35 @@ export function CountdownTile() {
         </div>
       )}
 
-      {snap.phase === 'during' && (
+      {snap.phase === 'on_the_road' && (
+        <div className="rounded-2xl border border-cyan/35 bg-cyan/10 px-4 py-4 text-center">
+          <p className="font-display text-2xl font-semibold text-ivory">
+            On the road to Bhimtal
+          </p>
+          <p className="mt-1 text-xs text-muted">
+            Lunch stop & Haldwani supplies ahead — estimated check-in ~18:00.
+          </p>
+        </div>
+      )}
+
+      {snap.phase === 'at_the_villa' && (
         <div className="rounded-2xl border border-magenta/35 bg-magenta/10 px-4 py-4 text-center">
           <p className="font-display text-2xl font-semibold text-ivory">
             Day {snap.currentDay} of 3 - happening now
           </p>
           <p className="mt-1 text-xs text-muted">
-            Stay sharp, hydrate between pours, and check Next Up below.
+            Live at {TRIP_DATA.villaName}. Check Next Up below.
+          </p>
+        </div>
+      )}
+
+      {snap.phase === 'heading_home' && (
+        <div className="rounded-2xl border border-teal/35 bg-teal/10 px-4 py-4 text-center">
+          <p className="font-display text-2xl font-semibold text-ivory">
+            Heading home
+          </p>
+          <p className="mt-1 text-xs text-muted">
+            Convoy rolling down from Bhimtal — home by evening (~18:00 est.).
           </p>
         </div>
       )}
@@ -142,7 +227,7 @@ export function CountdownTile() {
             Memories
           </p>
           <p className="mt-1 text-xs text-muted">
-            Three nights in the hills — forever in the vault.
+            Three days in Bhimtal — forever in the vault.
           </p>
         </div>
       )}

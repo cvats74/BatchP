@@ -10,17 +10,28 @@ import {
   Clock3,
   Coffee,
   Compass,
+  Dices,
   Flame,
+  Footprints,
   MapPin,
   Mountain,
+  ShoppingBag,
   Sparkles,
+  Sunset,
+  Utensils,
   Wine,
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { tripRepo } from '../data/mockRepo'
-import { useSession } from '../data/sessionContext'
-import { TRIP_DATA, getResolvedTripWindow } from '../data/trip'
-import type { Poll, ScheduleIcon, ScheduleItem } from '../data/types'
+import {
+  TRIP_DATA,
+  formatShortDate,
+  tripRepo,
+  useNeonNight,
+  useSession,
+  type Poll,
+  type ScheduleIcon,
+  type ScheduleItem,
+} from '../data'
 
 type PlanTab = 'schedule' | 'polls'
 type TripDay = 1 | 2 | 3
@@ -39,13 +50,18 @@ const ICON_MAP: Record<ScheduleIcon, typeof Compass> = {
   coffee: Coffee,
   car: Car,
   compass: Compass,
+  utensils: Utensils,
+  footprints: Footprints,
+  dice: Dices,
+  sunset: Sunset,
+  shopping: ShoppingBag,
 }
 
-function formatDayChipDate(startDate: Date, dayOffset: number): string {
-  const d = new Date(startDate.getTime())
-  d.setDate(d.getDate() + dayOffset)
-  return d.toLocaleDateString('en-US', { day: 'numeric', month: 'short' })
-}
+const DAY_DATES: Array<{ day: TripDay; iso: string }> = [
+  { day: 1, iso: '2026-12-11T10:00:00+05:30' },
+  { day: 2, iso: '2026-12-12T09:00:00+05:30' },
+  { day: 3, iso: '2026-12-13T08:00:00+05:30' },
+]
 
 function formatTime(iso: string): string {
   return new Date(iso).toLocaleTimeString('en-US', {
@@ -95,6 +111,7 @@ function isDay2Night(item: ScheduleItem): boolean {
 export function PlanScreen() {
   const prefersReducedMotion = useReducedMotion()
   const { isLoggedIn, activeGuestId, openLoginSheet } = useSession()
+  const { isNeonNight, toggleNeonNight } = useNeonNight()
 
   const [tab, setTab] = useState<PlanTab>('schedule')
   const [selectedDay, setSelectedDay] = useState<TripDay>(1)
@@ -122,16 +139,17 @@ export function PlanScreen() {
     return () => window.clearInterval(id)
   }, [])
 
-  const { startDate, endDate } = getResolvedTripWindow()
-  const isInsideTrip = nowMs >= startDate.getTime() && nowMs <= endDate.getTime()
+  const isInsideTrip =
+    nowMs >= new Date(TRIP_DATA.departIso).getTime() &&
+    nowMs <= new Date(TRIP_DATA.homeIso).getTime()
 
   const dayChips = useMemo(
     () =>
-      ([1, 2, 3] as const).map((day) => ({
+      DAY_DATES.map(({ day, iso }) => ({
         day,
-        dateLabel: formatDayChipDate(startDate, day - 1),
+        dateLabel: formatShortDate(iso),
       })),
-    [startDate],
+    [],
   )
 
   const dayItems = useMemo(
@@ -160,7 +178,7 @@ export function PlanScreen() {
     const closed = nowMs >= new Date(poll.closesAtIso).getTime()
     if (closed) return
 
-    if (!isLoggedIn) {
+    if (!isLoggedIn || !activeGuestId) {
       openLoginSheet((guest) => {
         void tripRepo.castVote(poll.id, optionId, guest.id).then((updated) => {
           setPolls(updated)
@@ -176,14 +194,33 @@ export function PlanScreen() {
 
   return (
     <div className="mx-auto w-full max-w-[390px] px-4 pt-4 pb-32">
-      <header className="mb-4">
-        <p className="caps-label text-gold/90">Weekend Itinerary</p>
-        <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight text-ivory">
-          The Plan
-        </h1>
-        <p className="mt-1 text-xs text-muted">
-          Three days in {TRIP_DATA.place} · swipe between days or vote below.
-        </p>
+      <header className="mb-4 flex items-start justify-between gap-2">
+        <div>
+          <p className="caps-label text-gold/90">Weekend Itinerary</p>
+          <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight text-ivory">
+            The Plan
+          </h1>
+          <p className="mt-1 text-xs text-muted">
+            Three days in {TRIP_DATA.place} · swipe days or vote below.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={toggleNeonNight}
+          aria-pressed={isNeonNight}
+          className={`mt-1 flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-[11px] font-medium transition-colors ${
+            isNeonNight
+              ? 'border-magenta/70 bg-magenta/20 text-ivory shadow-[0_0_16px_rgba(255,46,147,0.35)]'
+              : 'border-gold/30 bg-white/5 text-muted hover:text-ivory'
+          }`}
+        >
+          <Sparkles
+            size={12}
+            className={isNeonNight ? 'text-magenta' : 'text-cyan'}
+          />
+          <span>Neon Night</span>
+        </button>
       </header>
 
       {/* Segmented Control: Schedule | Polls */}
@@ -315,7 +352,7 @@ export function PlanScreen() {
                       viewport={{ once: true, amount: 0.15 }}
                       transition={{
                         duration: 0.38,
-                        delay: prefersReducedMotion ? 0 : idx * 0.05,
+                        delay: prefersReducedMotion ? 0 : idx * 0.04,
                         ease: 'easeOut',
                       }}
                       className="relative"
@@ -408,9 +445,10 @@ export function PlanScreen() {
         <section aria-label="Crew polls" className="space-y-4">
           {polls.map((poll, idx) => {
             const totalVotes = poll.votes.length
-            const myVote = isLoggedIn
-              ? poll.votes.find((v) => v.guestId === activeGuestId)
-              : undefined
+            const myVote =
+              isLoggedIn && activeGuestId
+                ? poll.votes.find((v) => v.guestId === activeGuestId)
+                : undefined
             const { label: timerLabel, closed } = formatClosesIn(
               poll.closesAtIso,
               nowMs,
@@ -464,7 +502,6 @@ export function PlanScreen() {
                             : 'border-gold/25 bg-bg2/55 hover:border-gold/45'
                         } disabled:cursor-default`}
                       >
-                        {/* Animated GPU scaleX fill */}
                         <motion.span
                           aria-hidden="true"
                           initial={

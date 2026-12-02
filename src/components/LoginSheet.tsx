@@ -13,8 +13,7 @@ import {
   type ClipboardEvent,
   type KeyboardEvent,
 } from 'react'
-import { useSession } from '../data/sessionContext'
-import type { Guest } from '../data/types'
+import { useSession, type Guest } from '../data'
 
 const SPRING_SHEET = {
   type: 'spring' as const,
@@ -64,8 +63,8 @@ function LoginSheetPanel() {
         window.clearTimeout(timerRef.current)
         timerRef.current = null
       }
-      closeLoginSheet()
       consumePendingLoginCallback(guest)
+      closeLoginSheet()
     },
     [closeLoginSheet, consumePendingLoginCallback],
   )
@@ -332,17 +331,17 @@ function LoginSheetPanel() {
 
             {import.meta.env.DEV && (
               <div className="mt-3 flex items-center justify-between text-[11px] text-muted">
-                <span>Dev mock codes: GROOM001, LEGEND02..09</span>
+                <span>Dev: {window.location.origin}/?code=CREW24K9</span>
                 <button
                   type="button"
                   onClick={() => {
-                    const demo = codeToCells('LEGEND02')
+                    const demo = codeToCells('CREW24K9')
                     setCells(demo)
-                    void submitCode('LEGEND02')
+                    void submitCode('CREW24K9')
                   }}
                   className="min-h-[32px] font-medium text-cyan hover:underline"
                 >
-                  Fill LEGEND02
+                  Fill CREW24K9
                 </button>
               </div>
             )}

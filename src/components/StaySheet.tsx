@@ -11,7 +11,7 @@ import {
   TRIP_DATA,
   buildTripIcsContent,
   isPlaceholder,
-} from '../data/trip'
+} from '../data'
 
 interface StaySheetProps {
   open: boolean

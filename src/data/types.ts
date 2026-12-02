@@ -12,13 +12,18 @@ export type ScheduleIcon =
   | 'coffee'
   | 'car'
   | 'compass'
+  | 'utensils'
+  | 'footprints'
+  | 'dice'
+  | 'sunset'
+  | 'shopping'
 
 export interface Guest {
   id: string
   name: string
   nickname: string
   tagline: string
-  code: string
+  inviteCode: string
   initials: string
   role: 'groom' | 'organiser' | 'crew'
   rsvp: RsvpStatus
@@ -41,13 +46,24 @@ export interface ScheduleItem {
 
 export interface Photo {
   id: string
+  guestId: string
+  url: string
+  thumbUrl: string
+  width: number
+  height: number
+  caption: string
+  createdAt: string
+}
+
+export interface OfficialImage {
+  id: string
   title: string
   caption: string
   dayLabel: string
   takenBy: string
   gradient: string
   aspectRatio: 'portrait' | 'square' | 'landscape' | 'tall'
-  mediaUrl?: string
+  url?: string
 }
 
 export interface Charge {
@@ -55,8 +71,8 @@ export interface Charge {
   guestId: string
   title: string
   amount: number
-  currency: string
-  dueDateLabel: string
+  currency: 'INR'
+  dueDate: string
   status: ChargeStatus
 }
 
@@ -81,13 +97,18 @@ export interface Poll {
 
 export interface TripStaticData {
   groom: string
-  startIso: string
-  endIso: string
-  rsvpDeadlineLabel: string
+  title: string
   villaName: string
   place: string
-  address: string
+  meetingPoint: string
+  departIso: string
+  arriveIso: string
+  leaveIso: string
+  homeIso: string
+  rsvpDeadlineIso: string
   mapsUrl: string
+  listingUrl: string
+  address: string
   hostPhone: string
   organiserPhone: string
   upiId: string

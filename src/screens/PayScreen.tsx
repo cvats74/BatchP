@@ -1,10 +1,15 @@
 import { motion, useReducedMotion } from 'framer-motion'
 import { Check, CheckCircle2, Clock3, Copy, Lock, ShieldCheck } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { tripRepo } from '../data/mockRepo'
-import { useSession } from '../data/sessionContext'
-import { TRIP_DATA } from '../data/trip'
-import type { Charge, ChargeStatus } from '../data/types'
+import {
+  TRIP_DATA,
+  formatShortDate,
+  isPlaceholder,
+  tripRepo,
+  useSession,
+  type Charge,
+  type ChargeStatus,
+} from '../data'
 
 function formatInr(amount: number): string {
   return `₹${amount.toLocaleString('en-IN')}`
@@ -27,6 +32,36 @@ const STATUS_BADGE: Record<
     className: 'border-teal/50 bg-teal/15 text-teal',
   },
 }
+
+const LOCKED_PREVIEW_CHARGES: Charge[] = [
+  {
+    id: 'preview-1',
+    guestId: 'preview',
+    title: 'The Lake Hideout — 2 Nights',
+    amount: 9500,
+    currency: 'INR',
+    dueDate: '2026-12-05',
+    status: 'confirmed',
+  },
+  {
+    id: 'preview-2',
+    guestId: 'preview',
+    title: 'Haldwani Supplies & Bar Kitty',
+    amount: 4200,
+    currency: 'INR',
+    dueDate: '2026-12-08',
+    status: 'unpaid',
+  },
+  {
+    id: 'preview-3',
+    guestId: 'preview',
+    title: 'Convoy Fuel & Neon Night',
+    amount: 2500,
+    currency: 'INR',
+    dueDate: '2026-12-10',
+    status: 'unpaid',
+  },
+]
 
 function ProgressRing({ paid, total }: { paid: number; total: number }) {
   const prefersReducedMotion = useReducedMotion()
@@ -85,6 +120,9 @@ export function PayScreen() {
   const [copiedUpi, setCopiedUpi] = useState(false)
 
   useEffect(() => {
+    if (!isLoggedIn || !activeGuestId) {
+      return
+    }
     let active = true
     void tripRepo.getCharges(activeGuestId).then((list) => {
       if (!active) return
@@ -93,14 +131,16 @@ export function PayScreen() {
     return () => {
       active = false
     }
-  }, [activeGuestId])
+  }, [isLoggedIn, activeGuestId])
+
+  const displayedCharges = isLoggedIn ? charges : LOCKED_PREVIEW_CHARGES
 
   const summary = useMemo(() => {
     let total = 0
     let paidOrMarked = 0
     let due = 0
 
-    for (const c of charges) {
+    for (const c of displayedCharges) {
       total += c.amount
       if (c.status === 'unpaid') {
         due += c.amount
@@ -109,7 +149,7 @@ export function PayScreen() {
       }
     }
     return { total, paidOrMarked, due }
-  }, [charges])
+  }, [displayedCharges])
 
   const handleCopyUpi = async () => {
     try {
@@ -130,16 +170,17 @@ export function PayScreen() {
   }
 
   const handleMarkPaid = (chargeId: string) => {
-    void tripRepo.markChargePaid(chargeId).then(() => {
-      void tripRepo.getCharges(activeGuestId).then((list) => {
-        setCharges(list)
-      })
+    if (!isLoggedIn || !activeGuestId) {
+      openLoginSheet()
+      return
+    }
+    void tripRepo.markChargePaid(chargeId).then((updated) => {
+      setCharges(updated)
     })
   }
 
   const walletContent = (
     <>
-      {/* Wallet-style summary card */}
       <section
         className="glass-card relative overflow-hidden p-5"
         style={{
@@ -188,7 +229,9 @@ export function PayScreen() {
             {copiedUpi ? (
               <>
                 <Check size={14} className="text-teal" />
-                <span>Copied</span>
+                <span>
+                  {isPlaceholder(TRIP_DATA.upiId) ? 'Copied placeholder' : 'Copied'}
+                </span>
               </>
             ) : (
               <>
@@ -200,9 +243,8 @@ export function PayScreen() {
         </div>
       </section>
 
-      {/* Charges list */}
       <section aria-label="Your charges" className="mt-4 space-y-3">
-        {charges.map((charge) => {
+        {displayedCharges.map((charge) => {
           const badge = STATUS_BADGE[charge.status]
           return (
             <article key={charge.id} className="glass-card p-4">
@@ -213,7 +255,7 @@ export function PayScreen() {
                   </h2>
                   <p className="mt-0.5 inline-flex items-center gap-1 text-xs text-muted">
                     <Clock3 size={11} className="text-gold" />
-                    <span>{charge.dueDateLabel}</span>
+                    <span>Due {formatShortDate(charge.dueDate)}</span>
                   </p>
                 </div>
 
@@ -256,12 +298,12 @@ export function PayScreen() {
   return (
     <div className="mx-auto w-full max-w-[390px] px-4 pt-4 pb-32">
       <header className="mb-4">
-        <p className="caps-label text-gold/90">Shared Kitty</p>
+        <p className="caps-label text-gold/90">{TRIP_DATA.title}</p>
         <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight text-ivory">
-          Settle Up
+          Payments
         </h1>
         <p className="mt-1 text-xs text-muted">
-          Villa split, bar kitty, and mountain transfers.
+          Villa nights, Bhimtal supplies, and road-trip splits.
         </p>
       </header>
 
@@ -269,7 +311,6 @@ export function PayScreen() {
         walletContent
       ) : (
         <div className="relative">
-          {/* Blurred preview */}
           <div
             aria-hidden="true"
             className="pointer-events-none select-none blur-[8px] opacity-65"
@@ -277,20 +318,19 @@ export function PayScreen() {
             {walletContent}
           </div>
 
-          {/* Lock overlay */}
           <div className="absolute inset-0 z-10 flex items-start justify-center pt-10">
             <div className="glass-card mx-2 flex w-full flex-col items-center p-6 text-center">
               <div className="flex h-12 w-12 items-center justify-center rounded-full border border-gold/45 bg-bg2 text-gold shadow-[0_0_24px_rgba(212,175,55,0.25)]">
                 <Lock size={20} />
               </div>
 
-              <p className="caps-label mt-4 text-gold/90">Crew Ledger</p>
+              <p className="caps-label mt-4 text-gold/90">Your Split</p>
               <h2 className="mt-1 font-display text-2xl font-semibold text-ivory">
-                Private split locked
+                Unlock your charges
               </h2>
               <p className="mt-1.5 text-xs leading-relaxed text-muted">
-                Enter your 8-character invite code to view your share, copy the
-                UPI ID, and mark payments.
+                Enter your 8-character crew code to check what&apos;s due, copy
+                the UPI ID, and mark payments.
               </p>
 
               <button

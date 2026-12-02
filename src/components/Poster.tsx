@@ -1,17 +1,13 @@
 import {
   motion,
-  useReducedMotion,
   useScroll,
   useTransform,
   type PanInfo,
 } from 'framer-motion'
 import { ChevronUp } from 'lucide-react'
 import { useId, useMemo, useRef } from 'react'
-import {
-  TRIP_DATA,
-  formatPosterDates,
-  getResolvedTripWindow,
-} from '../data/trip'
+import { TRIP_DATA, formatPosterDates } from '../data'
+import { usePerfBudget } from '../lib/perf'
 
 interface PosterProps {
   variant: 'intro' | 'hero'
@@ -105,12 +101,12 @@ const SPRING_TRANSITION = {
 
 export function Poster({ variant, onEnter }: PosterProps) {
   const uid = useId().replace(/:/g, '')
-  const prefersReducedMotion = useReducedMotion()
+  const { isConstrained } = usePerfBudget()
   const containerRef = useRef<HTMLDivElement>(null)
 
-  const { startDate, endDate } = getResolvedTripWindow()
-  const dateLabel = formatPosterDates(startDate, endDate)
-  const eyebrowText = `A WEEKEND AWAY · ${TRIP_DATA.place}`
+  const dateLabel = formatPosterDates()
+  const placeShort = TRIP_DATA.place.split(',')[0].trim()
+  const eyebrowText = `${TRIP_DATA.villaName.toUpperCase()} - ${placeShort.toUpperCase()}`
   const footerText = `INVITE ONLY · ${TRIP_DATA.crewCount} LEGENDS`
 
   const { scrollYProgress } = useScroll({
@@ -118,29 +114,32 @@ export function Poster({ variant, onEnter }: PosterProps) {
     offset: ['start start', 'end start'],
   })
 
-  // Parallax ridge drift (disabled when prefers-reduced-motion is true)
+  // Parallax ridge drift (disabled when reduced-motion or hardwareConcurrency <= 4)
   const ridge1Y = useTransform(
     scrollYProgress,
     [0, 1],
-    prefersReducedMotion ? [0, 0] : [0, 14],
+    isConstrained ? [0, 0] : [0, 14],
   )
   const ridge2Y = useTransform(
     scrollYProgress,
     [0, 1],
-    prefersReducedMotion ? [0, 0] : [0, 24],
+    isConstrained ? [0, 0] : [0, 24],
   )
   const ridge3Y = useTransform(
     scrollYProgress,
     [0, 1],
-    prefersReducedMotion ? [0, 0] : [0, 34],
+    isConstrained ? [0, 0] : [0, 34],
   )
   const ridge4Y = useTransform(
     scrollYProgress,
     [0, 1],
-    prefersReducedMotion ? [0, 0] : [0, 44],
+    isConstrained ? [0, 0] : [0, 44],
   )
 
-  const stars = useMemo(() => generateStars(58), [])
+  const stars = useMemo(
+    () => generateStars(isConstrained ? 24 : 58),
+    [isConstrained],
+  )
   const ridges = useMemo(
     () => [
       generateMountainRidge(101, 470, 86, 844),
@@ -168,12 +167,12 @@ export function Poster({ variant, onEnter }: PosterProps) {
     <motion.section
       ref={containerRef}
       aria-label="Bachelor Weekend Poster"
-      drag={isIntro && !prefersReducedMotion ? 'y' : false}
+      drag={isIntro && !isConstrained ? 'y' : false}
       dragConstraints={{ top: -240, bottom: 0 }}
       dragElastic={{ top: 0.25, bottom: 0.04 }}
       onDragEnd={isIntro ? handleDragEnd : undefined}
       onClick={isIntro ? onEnter : undefined}
-      initial={isIntro ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
+      initial={isIntro ? { opacity: 1, y: 0 } : false}
       animate={{ opacity: 1, y: 0 }}
       exit={
         isIntro
@@ -195,6 +194,28 @@ export function Poster({ variant, onEnter }: PosterProps) {
           'linear-gradient(180deg, #0B1026 0%, #121A3D 52%, #191B47 100%)',
       }}
     >
+      {/* Slow aurora gradient shift (transform + opacity only) */}
+      <div
+        aria-hidden="true"
+        className="aurora-layer pointer-events-none absolute -inset-12"
+        style={{
+          background:
+            'radial-gradient(ellipse at 28% 22%, rgba(34,211,238,0.12) 0%, transparent 52%), radial-gradient(ellipse at 74% 34%, rgba(255,46,147,0.11) 0%, transparent 50%)',
+        }}
+      />
+
+      {/* Rare shooting star (max one per 14s, transform + opacity only) */}
+      {!isConstrained && (
+        <div
+          aria-hidden="true"
+          className="shooting-star-streak pointer-events-none absolute top-[18%] right-[14%] h-[1.5px] w-14 -rotate-[26deg] rounded-full"
+          style={{
+            background:
+              'linear-gradient(90deg, rgba(244,241,234,0.95) 0%, rgba(34,211,238,0.6) 45%, transparent 100%)',
+          }}
+        />
+      )}
+
       {/* Pure SVG atmospheric sky, crescent moon, stars & 4 layered mountain ridges */}
       <svg
         viewBox={isIntro ? '0 0 390 844' : '0 85 390 660'}
@@ -204,9 +225,9 @@ export function Poster({ variant, onEnter }: PosterProps) {
       >
         <defs>
           <linearGradient id={`${uid}-sky`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#080C1F" />
-            <stop offset="48%" stopColor="#121A3D" />
-            <stop offset="100%" stopColor="#1B1B4B" />
+            <stop offset="0%" stopColor="#080C1F" stopOpacity="0.82" />
+            <stop offset="48%" stopColor="#121A3D" stopOpacity="0.72" />
+            <stop offset="100%" stopColor="#1B1B4B" stopOpacity="0.9" />
           </linearGradient>
 
           <radialGradient id={`${uid}-moon-glow`} cx="50%" cy="50%" r="50%">
@@ -260,7 +281,6 @@ export function Poster({ variant, onEnter }: PosterProps) {
           </linearGradient>
         </defs>
 
-        {/* Sky base */}
         <rect width="390" height="844" fill={`url(#${uid}-sky)`} />
 
         {/* Seeded twinkling stars */}
@@ -273,7 +293,7 @@ export function Poster({ variant, onEnter }: PosterProps) {
               r={s.r}
               fill="#F4F1EA"
               opacity={s.baseOpacity}
-              className="star-twinkle"
+              className={isConstrained ? undefined : 'star-twinkle'}
               style={
                 {
                   '--twinkle-dur': s.dur,
@@ -300,12 +320,10 @@ export function Poster({ variant, onEnter }: PosterProps) {
         <motion.g
           style={{ y: ridge1Y }}
           animate={
-            isIntro && !prefersReducedMotion
-              ? { x: [0, 5, 0] }
-              : undefined
+            isIntro && !isConstrained ? { x: [0, 5, 0] } : undefined
           }
           transition={
-            isIntro && !prefersReducedMotion
+            isIntro && !isConstrained
               ? { duration: 16, repeat: Infinity, ease: 'easeInOut' }
               : undefined
           }
@@ -331,12 +349,10 @@ export function Poster({ variant, onEnter }: PosterProps) {
         <motion.g
           style={{ y: ridge2Y }}
           animate={
-            isIntro && !prefersReducedMotion
-              ? { x: [0, -7, 0] }
-              : undefined
+            isIntro && !isConstrained ? { x: [0, -7, 0] } : undefined
           }
           transition={
-            isIntro && !prefersReducedMotion
+            isIntro && !isConstrained
               ? { duration: 14, repeat: Infinity, ease: 'easeInOut' }
               : undefined
           }
@@ -362,12 +378,10 @@ export function Poster({ variant, onEnter }: PosterProps) {
         <motion.g
           style={{ y: ridge3Y }}
           animate={
-            isIntro && !prefersReducedMotion
-              ? { x: [0, 9, 0] }
-              : undefined
+            isIntro && !isConstrained ? { x: [0, 9, 0] } : undefined
           }
           transition={
-            isIntro && !prefersReducedMotion
+            isIntro && !isConstrained
               ? { duration: 12, repeat: Infinity, ease: 'easeInOut' }
               : undefined
           }
@@ -393,12 +407,10 @@ export function Poster({ variant, onEnter }: PosterProps) {
         <motion.g
           style={{ y: ridge4Y }}
           animate={
-            isIntro && !prefersReducedMotion
-              ? { x: [0, -11, 0] }
-              : undefined
+            isIntro && !isConstrained ? { x: [0, -11, 0] } : undefined
           }
           transition={
-            isIntro && !prefersReducedMotion
+            isIntro && !isConstrained
               ? { duration: 10, repeat: Infinity, ease: 'easeInOut' }
               : undefined
           }
@@ -414,7 +426,7 @@ export function Poster({ variant, onEnter }: PosterProps) {
         </motion.g>
       </svg>
 
-      {/* Vignette + subtle radial glow */}
+      {/* Vignette */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
@@ -443,19 +455,20 @@ export function Poster({ variant, onEnter }: PosterProps) {
             : 'relative z-10 flex h-full w-full flex-col items-center justify-between px-7 py-7 text-center'
         }
       >
-        {/* Top tracked-caps line with letter stagger */}
         <p
           aria-label={eyebrowText}
-          className="caps-label pt-2 text-[10.5px] tracking-[0.22em] text-ivory/85"
+          className="caps-label pt-2 text-[10.5px] tracking-[0.22em] text-ivory/90"
         >
           {eyebrowChars.map((ch, idx) => (
             <motion.span
               key={`${ch}-${idx}`}
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 4 }}
+              initial={
+                isIntro && !isConstrained ? { opacity: 0, y: 4 } : false
+              }
               animate={{ opacity: 1, y: 0 }}
               transition={{
                 duration: 0.35,
-                delay: prefersReducedMotion ? 0 : 0.04 + idx * 0.014,
+                delay: isIntro && !isConstrained ? 0.04 + idx * 0.014 : 0,
               }}
               className="inline-block"
             >
@@ -466,38 +479,79 @@ export function Poster({ variant, onEnter }: PosterProps) {
 
         {/* Centerpiece Typography */}
         <div className="my-auto flex flex-col items-center">
-          <motion.h1
-            initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+          <div className="relative overflow-hidden px-3">
+            <motion.h1
+              initial={
+                isIntro && !isConstrained ? { opacity: 0, y: 12 } : false
+              }
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                duration: 0.5,
+                delay: isIntro && !isConstrained ? 0.18 : 0,
+              }}
+              className="font-display font-semibold italic leading-[1.06] tracking-tight"
+              style={{
+                fontSize: isIntro ? 'clamp(2.6rem, 11vw, 3.35rem)' : '2.15rem',
+                background:
+                  'linear-gradient(180deg, #FFF5DB 0%, #E7C873 55%, #BC8E2C 100%)',
+                WebkitBackgroundClip: 'text',
+                WebkitTextFillColor: 'transparent',
+                filter: 'drop-shadow(0 6px 20px rgba(0, 0, 0, 0.45))',
+              }}
+            >
+              {TRIP_DATA.groom}
+            </motion.h1>
+
+            {/* Gold-foil shimmer every ~8s (transform + opacity only) */}
+            {!isConstrained && (
+              <span
+                aria-hidden="true"
+                className="gold-shimmer-bar pointer-events-none absolute inset-y-0 left-0 w-10"
+                style={{
+                  background:
+                    'linear-gradient(90deg, transparent 0%, rgba(255,248,225,0.42) 50%, transparent 100%)',
+                }}
+              />
+            )}
+          </div>
+
+          <div className="relative overflow-hidden px-2">
+            <motion.p
+              initial={isIntro && !isConstrained ? { opacity: 0 } : false}
+              animate={{ opacity: 1 }}
+              transition={{
+                duration: 0.45,
+                delay: isIntro && !isConstrained ? 0.32 : 0,
+              }}
+              className={`${
+                isIntro
+                  ? 'neon-sign mt-4 text-xs'
+                  : 'neon-sign-static mt-2.5 text-[10.5px]'
+              } font-sans font-medium tracking-[0.3em] uppercase`}
+            >
+              BACHELOR WEEKEND
+            </motion.p>
+
+            {/* Slow light sweep across neon sign (transform + opacity only) */}
+            {!isConstrained && (
+              <span
+                aria-hidden="true"
+                className="neon-sweep-bar pointer-events-none absolute inset-y-0 left-0 w-12"
+                style={{
+                  background:
+                    'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.28) 50%, transparent 100%)',
+                }}
+              />
+            )}
+          </div>
+
+          <motion.p
+            initial={isIntro && !isConstrained ? { opacity: 0, y: 10 } : false}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: prefersReducedMotion ? 0 : 0.18 }}
-            className="px-3 font-display font-semibold italic leading-[1.06] tracking-tight"
-            style={{
-              fontSize: isIntro ? 'clamp(2.6rem, 11vw, 3.35rem)' : '2.15rem',
-              background:
-                'linear-gradient(180deg, #FFF5DB 0%, #E7C873 55%, #BC8E2C 100%)',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent',
-              filter: 'drop-shadow(0 6px 20px rgba(0, 0, 0, 0.45))',
+            transition={{
+              duration: 0.45,
+              delay: isIntro && !isConstrained ? 0.42 : 0,
             }}
-          >
-            {TRIP_DATA.groom}
-          </motion.h1>
-
-          <motion.p
-            initial={prefersReducedMotion ? false : { opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.45, delay: prefersReducedMotion ? 0 : 0.32 }}
-            className={`${
-              isIntro ? 'neon-sign mt-4 text-xs' : 'neon-sign-static mt-2.5 text-[10.5px]'
-            } font-sans font-medium tracking-[0.3em] uppercase`}
-          >
-            BACHELOR WEEKEND
-          </motion.p>
-
-          <motion.p
-            initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, delay: prefersReducedMotion ? 0 : 0.42 }}
             className={`tabular-lining font-display font-medium tracking-[0.06em] text-ivory ${
               isIntro ? 'mt-7 text-3xl' : 'mt-4 text-xl'
             }`}
@@ -508,7 +562,7 @@ export function Poster({ variant, onEnter }: PosterProps) {
 
         {/* Footer */}
         <div className="flex flex-col items-center gap-3 pb-1">
-          <p className="caps-label text-[10px] tracking-[0.2em] text-gold/90">
+          <p className="caps-label text-[10px] tracking-[0.2em] text-gold/95">
             {footerText}
           </p>
 
@@ -519,17 +573,13 @@ export function Poster({ variant, onEnter }: PosterProps) {
                 e.stopPropagation()
                 onEnter?.()
               }}
-              animate={
-                prefersReducedMotion
-                  ? undefined
-                  : { y: [0, -4, 0] }
-              }
+              animate={isConstrained ? undefined : { y: [0, -4, 0] }}
               transition={
-                prefersReducedMotion
+                isConstrained
                   ? undefined
                   : { duration: 2.1, repeat: Infinity, ease: 'easeInOut' }
               }
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 py-2 text-[11px] font-medium tracking-[0.2em] text-ivory/80 uppercase transition-colors hover:text-ivory"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 py-2 text-[11px] font-medium tracking-[0.2em] text-ivory/85 uppercase transition-colors hover:text-ivory"
             >
               <ChevronUp size={14} className="text-cyan" />
               <span>swipe up to enter</span>

@@ -1,66 +1,46 @@
-import type { Charge, Guest, Photo, Poll, ScheduleItem, TripStaticData } from './types'
+import type {
+  Charge,
+  Guest,
+  OfficialImage,
+  Poll,
+  ScheduleItem,
+  TripStaticData,
+} from './types'
 
 /**
- * Static trip configuration.
- * Values still in square brackets are intentional placeholders — replace them
- * directly before shipping or wire them from environment/config in later phases.
+ * Static trip configuration for Monty's Bachelor Weekend.
+ * Bracketed fields remain intentional placeholders until filled in.
  */
 export const TRIP_DATA: TripStaticData = {
-  groom: '[GROOM]',
-  startIso: '[START ISO]',
-  endIso: '[END ISO]',
-  rsvpDeadlineLabel: 'RSVP by 5 Dec',
-  villaName: '[VILLA NAME]',
-  place: '[LOCATION]',
+  groom: 'Monty',
+  title: "Monty's Bachelor Weekend",
+  villaName: 'The Lake Hideout',
+  place: 'Bhimtal, Uttarakhand',
+  meetingPoint: "Monty's den",
+  departIso: '2026-12-11T10:00:00+05:30',
+  arriveIso: '2026-12-11T18:00:00+05:30', // ESTIMATE
+  leaveIso: '2026-12-13T09:30:00+05:30', // ESTIMATE
+  homeIso: '2026-12-13T18:00:00+05:30', // ESTIMATE
+  rsvpDeadlineIso: '2026-12-06T23:59:00+05:30',
+  mapsUrl:
+    'https://www.google.com/maps/search/?api=1&query=The+Lake+Hideout+Bhimtal+Uttarakhand',
+  listingUrl: '[LISTING URL]',
   address: '[ADDRESS]',
-  mapsUrl: '[MAPS URL]',
   hostPhone: '[PHONE]',
   organiserPhone: '[PHONE]',
-  upiId: 'crew.bachweekend@upi',
+  upiId: '[UPI ID]',
   crewPlaceholder: '[NAME / NICKNAME x N]',
   crewCount: 9,
 }
 
-/**
- * Fallback preview window used when startIso/endIso are still bracketed
- * placeholders so the countdown, date typography, and 3-day schedule render cleanly.
- */
-const FALLBACK_START_ISO = '2026-12-12T15:00:00+05:30'
-const FALLBACK_END_ISO = '2026-12-14T12:00:00+05:30'
+/** Allowed invite code alphabet (excludes I, L, O, 0, 1 for readability) */
+export const INVITE_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 
 export function isPlaceholder(value: string): boolean {
   const trimmed = value.trim()
-  return trimmed.length === 0 || (trimmed.startsWith('[') && trimmed.endsWith(']'))
-}
-
-export function getResolvedTripWindow(): {
-  startDate: Date
-  endDate: Date
-  isPlaceholderDates: boolean
-} {
-  const startRaw = isPlaceholder(TRIP_DATA.startIso)
-    ? FALLBACK_START_ISO
-    : TRIP_DATA.startIso
-  const endRaw = isPlaceholder(TRIP_DATA.endIso)
-    ? FALLBACK_END_ISO
-    : TRIP_DATA.endIso
-
-  const parsedStart = new Date(startRaw)
-  const parsedEnd = new Date(endRaw)
-
-  const validStart = Number.isNaN(parsedStart.getTime())
-    ? new Date(FALLBACK_START_ISO)
-    : parsedStart
-  const validEnd = Number.isNaN(parsedEnd.getTime())
-    ? new Date(FALLBACK_END_ISO)
-    : parsedEnd
-
-  return {
-    startDate: validStart,
-    endDate: validEnd,
-    isPlaceholderDates:
-      isPlaceholder(TRIP_DATA.startIso) || isPlaceholder(TRIP_DATA.endIso),
-  }
+  return (
+    trimmed.length === 0 || (trimmed.startsWith('[') && trimmed.endsWith(']'))
+  )
 }
 
 const MONTHS_SHORT = [
@@ -78,7 +58,12 @@ const MONTHS_SHORT = [
   'DEC',
 ] as const
 
-export function formatPosterDates(start: Date, end: Date): string {
+export function formatPosterDates(
+  startIso = TRIP_DATA.departIso,
+  endIso = TRIP_DATA.homeIso,
+): string {
+  const start = new Date(startIso)
+  const end = new Date(endIso)
   const startDay = start.getDate()
   const endDay = end.getDate()
   const startMonth = MONTHS_SHORT[start.getMonth()]
@@ -90,28 +75,43 @@ export function formatPosterDates(start: Date, end: Date): string {
   return `${startDay} ${startMonth} - ${endDay} ${endMonth}`
 }
 
-export function formatStayDates(start: Date, end: Date): string {
+export function formatStayDates(
+  startIso = TRIP_DATA.departIso,
+  endIso = TRIP_DATA.homeIso,
+): string {
+  const start = new Date(startIso)
+  const end = new Date(endIso)
   const sDay = start.getDate()
   const eDay = end.getDate()
   const month = start.toLocaleString('en-US', { month: 'short' })
   return `${sDay}–${eDay} ${month}`
 }
 
+export function formatShortDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-US', {
+    day: 'numeric',
+    month: 'short',
+  })
+}
+
 export const HOW_TO_REACH_STEPS = [
   {
     step: '01',
-    title: 'Arrive & link up',
-    detail: `Reach ${TRIP_DATA.place} by early afternoon. Coordinate pickups with the organiser so the squad rides up together.`,
+    title: "Gather at Monty's den (10:00)",
+    detail:
+      "Meet at Monty's den by 10:00 AM with bags loaded. Fuel up, pair up cars, and roll out together in convoy at 10:30 sharp.",
   },
   {
     step: '02',
-    title: 'Final mountain climb',
-    detail: `Follow ${TRIP_DATA.address} up the ridge road. Signal dips briefly near the pine bend—download offline maps beforehand.`,
+    title: 'Highway lunch & Haldwani supplies',
+    detail:
+      'Stop mid-drive for lunch, then make a quick supplies & ice run on the Haldwani / Kathgodam side before the mountain climb.',
   },
   {
     step: '03',
-    title: 'Check in at the villa',
-    detail: `Pull into ${TRIP_DATA.villaName}. Call the villa host at the gate, drop your bags, and meet on the sunset deck.`,
+    title: 'Climb to Bhimtal & download offline maps',
+    detail:
+      'Download Bhimtal offline maps before Kathgodam in case cell signal drops on the bends. Pull into The Lake Hideout around 18:00 (est.).',
   },
 ] as const
 
@@ -121,8 +121,8 @@ export const INITIAL_CREW: Guest[] = [
     name: TRIP_DATA.groom,
     nickname: 'The Groom',
     tagline: 'One last ridge run before the vows.',
-    code: 'GROOM001',
-    initials: 'GR',
+    inviteCode: 'MNTY26GR',
+    initials: 'MO',
     role: 'groom',
     rsvp: 'in',
     accent: 'gold',
@@ -131,8 +131,8 @@ export const INITIAL_CREW: Guest[] = [
     id: 'guest-2',
     name: '[NAME 2]',
     nickname: '[NICKNAME 2]',
-    tagline: 'Spreadsheet captain & midnight DJ.',
-    code: 'LEGEND02',
+    tagline: 'Convoy lead & midnight playlist captain.',
+    inviteCode: 'CREW24K9',
     initials: 'L2',
     role: 'organiser',
     rsvp: 'in',
@@ -142,8 +142,8 @@ export const INITIAL_CREW: Guest[] = [
     id: 'guest-3',
     name: '[NAME 3]',
     nickname: '[NICKNAME 3]',
-    tagline: 'Never misses sunset hour on the deck.',
-    code: 'LEGEND03',
+    tagline: 'Shotgun navigator with the aux cord.',
+    inviteCode: 'CREW37M4',
     initials: 'L3',
     role: 'crew',
     rsvp: 'in',
@@ -153,8 +153,8 @@ export const INITIAL_CREW: Guest[] = [
     id: 'guest-4',
     name: '[NAME 4]',
     nickname: '[NICKNAME 4]',
-    tagline: 'Cold plunge first, espresso second.',
-    code: 'LEGEND04',
+    tagline: 'Always first down to the Bhimtal lakefront.',
+    inviteCode: 'CREW48P6',
     initials: 'L4',
     role: 'crew',
     rsvp: 'in',
@@ -164,8 +164,8 @@ export const INITIAL_CREW: Guest[] = [
     id: 'guest-5',
     name: '[NAME 5]',
     nickname: '[NICKNAME 5]',
-    tagline: 'Brings the smoky single malt & vinyl.',
-    code: 'LEGEND05',
+    tagline: 'In charge of Haldwani snack & ice logistics.',
+    inviteCode: 'CREW52R8',
     initials: 'L5',
     role: 'crew',
     rsvp: 'in',
@@ -175,8 +175,8 @@ export const INITIAL_CREW: Guest[] = [
     id: 'guest-6',
     name: '[NAME 6]',
     nickname: '[NICKNAME 6]',
-    tagline: 'First up the trail, last off the floor.',
-    code: 'LEGEND06',
+    tagline: 'Undefeated at villa poker after midnight.',
+    inviteCode: 'CREW69T3',
     initials: 'L6',
     role: 'crew',
     rsvp: 'in',
@@ -186,8 +186,8 @@ export const INITIAL_CREW: Guest[] = [
     id: 'guest-7',
     name: '[NAME 7]',
     nickname: '[NICKNAME 7]',
-    tagline: 'Keeper of questionable polaroids.',
-    code: 'LEGEND07',
+    tagline: 'Keeper of candid road-trip polaroids.',
+    inviteCode: 'CREW74V5',
     initials: 'L7',
     role: 'crew',
     rsvp: 'in',
@@ -197,8 +197,8 @@ export const INITIAL_CREW: Guest[] = [
     id: 'guest-8',
     name: '[NAME 8]',
     nickname: '[NICKNAME 8]',
-    tagline: 'Negotiating Friday flight times right now.',
-    code: 'LEGEND08',
+    tagline: 'Clearing Friday work calls before 10 AM.',
+    inviteCode: 'CREW83W7',
     initials: 'L8',
     role: 'crew',
     rsvp: 'pending',
@@ -209,7 +209,7 @@ export const INITIAL_CREW: Guest[] = [
     name: '[NAME 9]',
     nickname: '[NICKNAME 9]',
     tagline: 'Claims he packs light; brings two speakers.',
-    code: 'LEGEND09',
+    inviteCode: 'CREW95X2',
     initials: 'L9',
     role: 'crew',
     rsvp: 'pending',
@@ -217,108 +217,208 @@ export const INITIAL_CREW: Guest[] = [
   },
 ]
 
-function addDaysAndSetTime(
-  baseStart: Date,
-  dayOffset: number,
-  hours: number,
-  minutes: number,
-): string {
-  const d = new Date(baseStart.getTime())
-  d.setDate(d.getDate() + dayOffset)
-  d.setHours(hours, minutes, 0, 0)
-  return d.toISOString()
-}
+export const SCHEDULE_ITEMS: ScheduleItem[] = [
+  // Day 1 — Fri 11 Dec
+  {
+    id: 'sch-101',
+    day: 1,
+    title: "Gather at Monty's den",
+    subtitle: 'Bags in the boot, chai, and convoy car shuffle',
+    startIso: '2026-12-11T10:00:00+05:30',
+    endIso: '2026-12-11T10:30:00+05:30',
+    location: "Monty's den",
+    accent: 'cyan',
+    icon: 'compass',
+  },
+  {
+    id: 'sch-102',
+    day: 1,
+    title: 'Convoy rolls out',
+    subtitle: 'Windows down, playlist queued, heading for Uttarakhand',
+    startIso: '2026-12-11T10:30:00+05:30',
+    endIso: '2026-12-11T13:30:00+05:30',
+    location: 'NH-9 Highway',
+    accent: 'cyan',
+    icon: 'car',
+  },
+  {
+    id: 'sch-103',
+    day: 1,
+    title: 'Highway lunch stop',
+    subtitle: 'Parathas, chai & leg stretch mid-drive',
+    startIso: '2026-12-11T13:30:00+05:30',
+    endIso: '2026-12-11T14:30:00+05:30',
+    location: 'En route dhaba',
+    accent: 'cyan',
+    icon: 'utensils',
+  },
+  {
+    id: 'sch-104',
+    day: 1,
+    title: 'Supplies & ice run',
+    subtitle: 'Final stock-up on the Haldwani / Kathgodam side before climbing',
+    startIso: '2026-12-11T16:15:00+05:30',
+    endIso: '2026-12-11T17:00:00+05:30',
+    location: 'Haldwani / Kathgodam',
+    accent: 'cyan',
+    icon: 'shopping',
+  },
+  {
+    id: 'sch-105',
+    day: 1,
+    title: 'Arrive at The Lake Hideout',
+    subtitle: 'Estimated check-in, room draw & mountain air',
+    startIso: '2026-12-11T18:00:00+05:30', // ESTIMATE
+    endIso: '2026-12-11T19:30:00+05:30',
+    location: 'The Lake Hideout, Bhimtal',
+    accent: 'cyan',
+    icon: 'mountain',
+  },
+  {
+    id: 'sch-106',
+    day: 1,
+    title: 'Welcome toast & dinner',
+    subtitle: 'First pour for Monty and slow fireside feast',
+    startIso: '2026-12-11T20:00:00+05:30',
+    endIso: '2026-12-11T22:00:00+05:30',
+    location: 'Villa Courtyard',
+    accent: 'cyan',
+    icon: 'flame',
+  },
+  {
+    id: 'sch-107',
+    day: 1,
+    title: 'First-night chill',
+    subtitle: 'Acoustic stories on the deck under Bhimtal stars',
+    startIso: '2026-12-11T22:00:00+05:30',
+    endIso: '2026-12-11T23:59:00+05:30',
+    location: 'Lake Deck',
+    accent: 'cyan',
+    icon: 'wine',
+  },
 
-export function buildSchedule(): ScheduleItem[] {
-  const { startDate } = getResolvedTripWindow()
-  return [
-    {
-      id: 'sch-1',
-      day: 1,
-      title: 'Villa Check-in & Sunset Pour',
-      subtitle: 'Room draw, welcome drinks & ridge views',
-      startIso: addDaysAndSetTime(startDate, 0, 15, 30),
-      endIso: addDaysAndSetTime(startDate, 0, 18, 30),
-      location: `${TRIP_DATA.villaName} Deck`,
-      accent: 'cyan',
-      icon: 'wine',
-    },
-    {
-      id: 'sch-2',
-      day: 1,
-      title: 'Fireside Grill & Toast',
-      subtitle: 'Slow-cooked dinner, vinyl & first night stories',
-      startIso: addDaysAndSetTime(startDate, 0, 20, 0),
-      endIso: addDaysAndSetTime(startDate, 0, 23, 30),
-      location: 'Courtyard Firepit',
-      accent: 'coral',
-      icon: 'flame',
-    },
-    {
-      id: 'sch-3',
-      day: 2,
-      title: 'Pine Ridge Hike & Cold Plunge',
-      subtitle: 'Clear heads, mountain air & espresso tonic',
-      startIso: addDaysAndSetTime(startDate, 1, 10, 30),
-      endIso: addDaysAndSetTime(startDate, 1, 13, 30),
-      location: 'North Ridge Trail',
-      accent: 'teal',
-      icon: 'mountain',
-    },
-    {
-      id: 'sch-4',
-      day: 2,
-      title: 'Golden Hour Cocktails',
-      subtitle: 'Pre-game tasting on the upper terrace',
-      startIso: addDaysAndSetTime(startDate, 1, 17, 30),
-      endIso: addDaysAndSetTime(startDate, 1, 19, 30),
-      location: 'Sky Terrace',
-      accent: 'cyan',
-      icon: 'wine',
-    },
-    {
-      id: 'sch-5',
-      day: 2,
-      title: 'Neon Night',
-      subtitle: 'Late-night set, glow accents & midnight toast',
-      startIso: addDaysAndSetTime(startDate, 1, 21, 30),
-      endIso: addDaysAndSetTime(startDate, 2, 2, 0),
-      location: `${TRIP_DATA.villaName} Main Hall`,
-      dressCode: 'Midnight black + a flash of neon',
-      accent: 'magenta',
-      highlight: true,
-      icon: 'sparkles',
-    },
-    {
-      id: 'sch-6',
-      day: 3,
-      title: 'Recovery Brunch & Polaroids',
-      subtitle: 'Eggs, strong coffee & group sign-off',
-      startIso: addDaysAndSetTime(startDate, 2, 10, 0),
-      endIso: addDaysAndSetTime(startDate, 2, 11, 30),
-      location: 'Sunroom',
-      accent: 'gold',
-      icon: 'coffee',
-    },
-    {
-      id: 'sch-7',
-      day: 3,
-      title: 'Checkout & Descent',
-      subtitle: 'Pack up, settle tabs & convoy back',
-      startIso: addDaysAndSetTime(startDate, 2, 12, 0),
-      endIso: addDaysAndSetTime(startDate, 2, 13, 0),
-      location: 'Villa Gate',
-      accent: 'cyan',
-      icon: 'car',
-    },
-  ]
-}
+  // Day 2 — Sat 12 Dec
+  {
+    id: 'sch-201',
+    day: 2,
+    title: 'Mountain breakfast',
+    subtitle: 'Hot coffee, eggs & misty valley views',
+    startIso: '2026-12-12T09:00:00+05:30',
+    endIso: '2026-12-12T10:30:00+05:30',
+    location: 'Villa Dining Deck',
+    accent: 'cyan',
+    icon: 'coffee',
+  },
+  {
+    id: 'sch-202',
+    day: 2,
+    title: 'Bhimtal lake walk',
+    subtitle: 'Easy lakeside loop & pine ridge photo stops',
+    startIso: '2026-12-12T11:00:00+05:30',
+    endIso: '2026-12-12T13:00:00+05:30',
+    location: 'Bhimtal Lakefront',
+    accent: 'cyan',
+    icon: 'footprints',
+  },
+  {
+    id: 'sch-203',
+    day: 2,
+    title: 'Lakeside lunch',
+    subtitle: 'Local Kumaoni plates & chilled beers by the water',
+    startIso: '2026-12-12T13:30:00+05:30',
+    endIso: '2026-12-12T15:00:00+05:30',
+    location: 'Bhimtal Café',
+    accent: 'cyan',
+    icon: 'utensils',
+  },
+  {
+    id: 'sch-204',
+    day: 2,
+    title: 'Villa games',
+    subtitle: 'Crew bragging rights: cards, darts & forfeits',
+    startIso: '2026-12-12T16:00:00+05:30',
+    endIso: '2026-12-12T17:30:00+05:30',
+    location: 'The Lake Hideout Lounge',
+    accent: 'cyan',
+    icon: 'dice',
+  },
+  {
+    id: 'sch-205',
+    day: 2,
+    title: 'Sunset toast',
+    subtitle: 'Golden hour cocktails as the hills turn indigo',
+    startIso: '2026-12-12T17:45:00+05:30',
+    endIso: '2026-12-12T19:15:00+05:30',
+    location: 'Upper Terrace',
+    accent: 'cyan',
+    icon: 'sunset',
+  },
+  {
+    id: 'sch-206',
+    day: 2,
+    title: 'NEON NIGHT',
+    subtitle: 'Lights down, loud synth & midnight roast for Monty',
+    startIso: '2026-12-12T21:30:00+05:30',
+    endIso: '2026-12-13T01:30:00+05:30',
+    location: 'The Lake Hideout Main Hall',
+    dressCode: 'Midnight black + a flash of neon',
+    accent: 'magenta',
+    highlight: true,
+    icon: 'sparkles',
+  },
 
-export const INITIAL_MOMENTS: Photo[] = [
+  // Day 3 — Sun 13 Dec
+  {
+    id: 'sch-301',
+    day: 3,
+    title: 'Final breakfast',
+    subtitle: 'Strong espresso, toast & last-morning debrief',
+    startIso: '2026-12-13T08:00:00+05:30',
+    endIso: '2026-12-13T08:50:00+05:30',
+    location: 'Villa Dining Deck',
+    accent: 'cyan',
+    icon: 'coffee',
+  },
+  {
+    id: 'sch-302',
+    day: 3,
+    title: 'Pack & checkout',
+    subtitle: 'Room sweep, group photo & keys back to the host',
+    startIso: '2026-12-13T08:50:00+05:30',
+    endIso: '2026-12-13T09:30:00+05:30',
+    location: 'The Lake Hideout Gate',
+    accent: 'cyan',
+    icon: 'compass',
+  },
+  {
+    id: 'sch-303',
+    day: 3,
+    title: 'Convoy departs Bhimtal',
+    subtitle: 'Estimated mountain descent via Kathgodam',
+    startIso: '2026-12-13T09:30:00+05:30', // ESTIMATE
+    endIso: '2026-12-13T17:30:00+05:30',
+    location: 'Bhimtal → Highway',
+    accent: 'cyan',
+    icon: 'car',
+  },
+  {
+    id: 'sch-304',
+    day: 3,
+    title: 'Home by evening',
+    subtitle: 'Estimated arrival back in town',
+    startIso: '2026-12-13T18:00:00+05:30', // ESTIMATE
+    endIso: '2026-12-13T19:00:00+05:30',
+    location: "Monty's den",
+    accent: 'cyan',
+    icon: 'sunset',
+  },
+]
+
+export const OFFICIAL_IMAGES: OfficialImage[] = [
   {
     id: 'mom-1',
-    title: 'Midnight Ridge',
-    caption: 'First lights up on the valley rim',
+    title: 'Bhimtal Midnight',
+    caption: 'First lights reflecting off the lake',
     dayLabel: 'PREVIEW · 01',
     takenBy: TRIP_DATA.groom,
     aspectRatio: 'tall',
@@ -328,7 +428,7 @@ export const INITIAL_MOMENTS: Photo[] = [
   {
     id: 'mom-2',
     title: 'Neon Night',
-    caption: 'Saturday after dark — black & electric',
+    caption: 'Saturday 21:30 — black & electric',
     dayLabel: 'PREVIEW · 02',
     takenBy: '[NAME 2]',
     aspectRatio: 'square',
@@ -337,8 +437,8 @@ export const INITIAL_MOMENTS: Photo[] = [
   },
   {
     id: 'mom-3',
-    title: 'Gold Hour Deck',
-    caption: 'Warm amber & cold glasses before dusk',
+    title: 'Lake Hideout Dusk',
+    caption: 'Gold hour toast before the hills go dark',
     dayLabel: 'PREVIEW · 03',
     takenBy: '[NAME 3]',
     aspectRatio: 'portrait',
@@ -347,8 +447,8 @@ export const INITIAL_MOMENTS: Photo[] = [
   },
   {
     id: 'mom-4',
-    title: 'Pine Mist Morning',
-    caption: 'Day 2 trail climb above the clouds',
+    title: 'Kathgodam Climb',
+    caption: 'Convoy winding up into the pines',
     dayLabel: 'PREVIEW · 04',
     takenBy: '[NAME 4]',
     aspectRatio: 'landscape',
@@ -357,7 +457,7 @@ export const INITIAL_MOMENTS: Photo[] = [
   },
   {
     id: 'mom-5',
-    title: 'Vinyl & Firepit',
+    title: 'Courtyard Firepit',
     caption: 'Day 1 smoke, embers, and loud laughs',
     dayLabel: 'PREVIEW · 05',
     takenBy: '[NAME 5]',
@@ -367,8 +467,8 @@ export const INITIAL_MOMENTS: Photo[] = [
   },
   {
     id: 'mom-6',
-    title: 'Last Espresso',
-    caption: 'Sunday morning sun across the ridge',
+    title: 'Sunday Espresso',
+    caption: '08:00 mist over The Lake Hideout',
     dayLabel: 'PREVIEW · 06',
     takenBy: '[NAME 6]',
     aspectRatio: 'square',
@@ -383,114 +483,94 @@ export function buildInitialCharges(): Charge[] {
     const isGroom = guest.role === 'groom'
     const isOrganiser = guest.role === 'organiser'
 
-    charges.push(
-      {
-        id: `chg-${guest.id}-villa`,
+    charges.push({
+      id: `chg-${guest.id}-villa`,
+      guestId: guest.id,
+      title: 'The Lake Hideout — 2 Nights',
+      amount: isGroom ? 0 : 9500,
+      currency: 'INR',
+      dueDate: '2026-12-05',
+      status: 'confirmed',
+    })
+
+    charges.push({
+      id: `chg-${guest.id}-supplies`,
+      guestId: guest.id,
+      title: 'Haldwani Supplies & Bar Kitty',
+      amount: 4200,
+      currency: 'INR',
+      dueDate: '2026-12-08',
+      status: isOrganiser
+        ? 'confirmed'
+        : guest.id === 'guest-3' || guest.id === 'guest-4'
+          ? 'marked_paid'
+          : 'unpaid',
+    })
+
+    if (!isGroom) {
+      charges.push({
+        id: `chg-${guest.id}-convoy`,
         guestId: guest.id,
-        title: 'Villa 2-Night Share',
-        amount: isGroom ? 0 : 9500,
+        title: 'Convoy Fuel & Neon Night',
+        amount: 2500,
         currency: 'INR',
-        dueDateLabel: 'Due 5 Dec',
-        status: isGroom || isOrganiser ? 'confirmed' : 'confirmed',
-      },
-      {
-        id: `chg-${guest.id}-bar`,
-        guestId: guest.id,
-        title: 'Bar & Mixology Kitty',
-        amount: 4200,
-        currency: 'INR',
-        dueDateLabel: 'Due 8 Dec',
-        status: isOrganiser
-          ? 'confirmed'
-          : guest.id === 'guest-3' || guest.id === 'guest-4'
-            ? 'marked_paid'
-            : 'unpaid',
-      },
-      {
-        id: `chg-${guest.id}-neon`,
-        guestId: guest.id,
-        title: 'Neon Night & Mountain Transfer',
-        amount: 2800,
-        currency: 'INR',
-        dueDateLabel: 'Due 10 Dec',
-        status: isGroom ? 'confirmed' : 'unpaid',
-      },
-    )
+        dueDate: '2026-12-10',
+        status: isOrganiser ? 'confirmed' : 'unpaid',
+      })
+    }
   }
   return charges
 }
 
-export function buildInitialPolls(): Poll[] {
-  const { startDate } = getResolvedTripWindow()
-  const closeSoon = new Date(startDate.getTime() - 4 * 86400000).toISOString()
-  const closeMid = new Date(startDate.getTime() - 2 * 86400000).toISOString()
-  const closeNight = new Date(startDate.getTime() - 1 * 86400000).toISOString()
+export const INITIAL_POLLS: Poll[] = [
+  {
+    id: 'poll-1',
+    question: 'Day 1 dinner at The Lake Hideout?',
+    closesAtIso: '2026-12-08T21:00:00+05:30',
+    options: [
+      { id: 'p1-a', label: 'Wood-fired tandoor & kebabs' },
+      { id: 'p1-b', label: 'Smash burgers & loaded fries' },
+      { id: 'p1-c', label: 'Kumaoni thali & trout grill' },
+    ],
+    votes: [
+      { pollId: 'poll-1', optionId: 'p1-a', guestId: 'guest-1' },
+      { pollId: 'poll-1', optionId: 'p1-a', guestId: 'guest-2' },
+      { pollId: 'poll-1', optionId: 'p1-b', guestId: 'guest-3' },
+      { pollId: 'poll-1', optionId: 'p1-a', guestId: 'guest-4' },
+      { pollId: 'poll-1', optionId: 'p1-c', guestId: 'guest-5' },
+      { pollId: 'poll-1', optionId: 'p1-a', guestId: 'guest-6' },
+    ],
+  },
+  {
+    id: 'poll-2',
+    question: 'Neon Night soundtrack after midnight?',
+    closesAtIso: '2026-12-10T21:00:00+05:30',
+    options: [
+      { id: 'p2-a', label: 'Melodic techno & synthwave' },
+      { id: 'p2-b', label: '2000s hip-hop & Bollywood bangers' },
+      { id: 'p2-c', label: 'Crew roulette — 20 min each' },
+    ],
+    votes: [
+      { pollId: 'poll-2', optionId: 'p2-b', guestId: 'guest-1' },
+      { pollId: 'poll-2', optionId: 'p2-a', guestId: 'guest-2' },
+      { pollId: 'poll-2', optionId: 'p2-c', guestId: 'guest-7' },
+      { pollId: 'poll-2', optionId: 'p2-a', guestId: 'guest-8' },
+      { pollId: 'poll-2', optionId: 'p2-b', guestId: 'guest-9' },
+    ],
+  },
+]
 
-  return [
-    {
-      id: 'poll-1',
-      question: 'Day 1 fireside dinner style?',
-      closesAtIso: closeSoon,
-      options: [
-        { id: 'p1-a', label: 'Smoked tandoor & wood-fired flatbreads' },
-        { id: 'p1-b', label: 'Smash burgers & loaded fries bar' },
-        { id: 'p1-c', label: 'Mountain trout & garlic herb grill' },
-      ],
-      votes: [
-        { pollId: 'poll-1', optionId: 'p1-a', guestId: 'guest-1' },
-        { pollId: 'poll-1', optionId: 'p1-a', guestId: 'guest-2' },
-        { pollId: 'poll-1', optionId: 'p1-b', guestId: 'guest-3' },
-        { pollId: 'poll-1', optionId: 'p1-a', guestId: 'guest-4' },
-        { pollId: 'poll-1', optionId: 'p1-c', guestId: 'guest-5' },
-        { pollId: 'poll-1', optionId: 'p1-a', guestId: 'guest-6' },
-      ],
-    },
-    {
-      id: 'poll-2',
-      question: 'Neon Night sound after midnight?',
-      closesAtIso: closeMid,
-      options: [
-        { id: 'p2-a', label: 'Melodic techno & synthwave' },
-        { id: 'p2-b', label: '2000s hip-hop & throwback anthems' },
-        { id: 'p2-c', label: 'Back-to-back crew roulette' },
-      ],
-      votes: [
-        { pollId: 'poll-2', optionId: 'p2-b', guestId: 'guest-1' },
-        { pollId: 'poll-2', optionId: 'p2-a', guestId: 'guest-2' },
-        { pollId: 'poll-2', optionId: 'p2-c', guestId: 'guest-7' },
-        { pollId: 'poll-2', optionId: 'p2-a', guestId: 'guest-8' },
-        { pollId: 'poll-2', optionId: 'p2-b', guestId: 'guest-9' },
-      ],
-    },
-    {
-      id: 'poll-3',
-      question: 'Day 2 morning pace before cocktails?',
-      closesAtIso: closeNight,
-      options: [
-        { id: 'p3-a', label: 'Full ridge hike + cold plunge' },
-        { id: 'p3-b', label: 'Slow terrace brunch & board games' },
-      ],
-      votes: [
-        { pollId: 'poll-3', optionId: 'p3-a', guestId: 'guest-3' },
-        { pollId: 'poll-3', optionId: 'p3-a', guestId: 'guest-4' },
-        { pollId: 'poll-3', optionId: 'p3-b', guestId: 'guest-5' },
-        { pollId: 'poll-3', optionId: 'p3-a', guestId: 'guest-6' },
-        { pollId: 'poll-3', optionId: 'p3-b', guestId: 'guest-7' },
-      ],
-    },
-  ]
-}
-
-function toIcsTimestamp(date: Date): string {
-  return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z')
+function toIcsTimestamp(iso: string): string {
+  return new Date(iso)
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\.\d{3}Z$/, 'Z')
 }
 
 export function buildTripIcsContent(): string {
-  const { startDate, endDate } = getResolvedTripWindow()
-  const nowStamp = toIcsTimestamp(new Date())
-  const summary = `${TRIP_DATA.groom} Bachelor Weekend`
-  const location = `${TRIP_DATA.villaName}, ${TRIP_DATA.place} (${TRIP_DATA.address})`
-  const description = `Private bachelor weekend at ${TRIP_DATA.villaName}. Host: ${TRIP_DATA.hostPhone} | Organiser: ${TRIP_DATA.organiserPhone}`
+  const nowStamp = toIcsTimestamp(new Date().toISOString())
+  const location = `${TRIP_DATA.villaName}, ${TRIP_DATA.place}`
+  const description = `Gather at ${TRIP_DATA.meetingPoint} at 10:00, convoy departs 10:30. Maps: ${TRIP_DATA.mapsUrl}`
 
   return [
     'BEGIN:VCALENDAR',
@@ -498,11 +578,11 @@ export function buildTripIcsContent(): string {
     'PRODID:-//BachParty//MidnightMountainNeon//EN',
     'CALSCALE:GREGORIAN',
     'BEGIN:VEVENT',
-    `UID:bach-weekend-${startDate.getTime()}@bachparty.local`,
+    `UID:monty-bach-weekend-2026@bachparty.local`,
     `DTSTAMP:${nowStamp}`,
-    `DTSTART:${toIcsTimestamp(startDate)}`,
-    `DTEND:${toIcsTimestamp(endDate)}`,
-    `SUMMARY:${summary}`,
+    `DTSTART:${toIcsTimestamp(TRIP_DATA.departIso)}`,
+    `DTEND:${toIcsTimestamp(TRIP_DATA.homeIso)}`,
+    `SUMMARY:${TRIP_DATA.title}`,
     `LOCATION:${location}`,
     `DESCRIPTION:${description}`,
     'END:VEVENT',

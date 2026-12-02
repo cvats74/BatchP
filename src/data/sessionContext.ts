@@ -4,7 +4,7 @@ import type { Guest } from './types'
 export interface SessionContextValue {
   currentGuest: Guest | null
   isLoggedIn: boolean
-  activeGuestId: string
+  activeGuestId: string | null
   isLoginSheetOpen: boolean
   prefillCode: string
   toggleDevSession: () => void

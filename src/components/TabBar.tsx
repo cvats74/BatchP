@@ -1,11 +1,11 @@
 import { motion } from 'framer-motion'
-import { Compass, Home, Users, Wallet } from 'lucide-react'
+import { Camera, Compass, Home, Wallet } from 'lucide-react'
 import { NavLink, useLocation } from 'react-router'
 
 const TABS = [
   { to: '/', label: 'Home', icon: Home },
   { to: '/plan', label: 'Plan', icon: Compass },
-  { to: '/crew', label: 'Crew', icon: Users },
+  { to: '/moments', label: 'Moments', icon: Camera },
   { to: '/pay', label: 'Pay', icon: Wallet },
 ] as const
 
@@ -26,7 +26,7 @@ export function TabBar() {
               key={to}
               to={to}
               end={to === '/'}
-              className="relative flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium tracking-wide transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan"
+              className="relative flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 text-xs font-medium tracking-wide transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan"
               style={{
                 color: isActive ? 'var(--color-ivory)' : 'var(--color-muted)',
               }}

@@ -6,7 +6,7 @@ import {
 } from 'framer-motion'
 import { ChevronLeft, ChevronRight, Clock3, MapPin } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import type { ScheduleItem } from '../data/types'
+import type { ScheduleItem } from '../data'
 
 interface NextUpTileProps {
   items: ScheduleItem[]

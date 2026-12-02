@@ -1,5 +1,5 @@
 import { Sparkles, UserCheck, UserX } from 'lucide-react'
-import { useSession } from '../data/sessionContext'
+import { useSession } from '../data'
 
 interface DevSessionBarProps {
   onReplayPoster: () => void

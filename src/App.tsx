@@ -5,26 +5,31 @@ import { DevSessionBar } from './components/DevSessionBar'
 import { LoginSheet } from './components/LoginSheet'
 import { Poster } from './components/Poster'
 import { TabBar } from './components/TabBar'
-import { SessionProvider } from './data/session'
-import { useSession } from './data/sessionContext'
-import { CrewScreen } from './screens/CrewScreen'
+import { SessionProvider, ThemeProvider, useNeonNight, useSession } from './data'
+import { usePerfBudget } from './lib/perf'
 import { HomeScreen } from './screens/HomeScreen'
+import { MomentsScreen } from './screens/MomentsScreen'
 import { PayScreen } from './screens/PayScreen'
 import { PlanScreen } from './screens/PlanScreen'
 
-const INTRO_STORAGE_KEY = 'bachparty.intro.seen.v1'
+const INTRO_LAST_SEEN_KEY = 'bachparty.intro.lastSeenAt.v1'
+const INTRO_TTL_MS = 12 * 60 * 60 * 1000
 
-function hasSeenIntro(): boolean {
+function shouldShowIntro(): boolean {
   try {
-    return window.sessionStorage.getItem(INTRO_STORAGE_KEY) === '1'
+    const raw = window.localStorage.getItem(INTRO_LAST_SEEN_KEY)
+    if (!raw) return true
+    const lastSeen = Number(raw)
+    if (Number.isNaN(lastSeen)) return true
+    return Date.now() - lastSeen >= INTRO_TTL_MS
   } catch {
-    return false
+    return true
   }
 }
 
 function markIntroSeen(): void {
   try {
-    window.sessionStorage.setItem(INTRO_STORAGE_KEY, '1')
+    window.localStorage.setItem(INTRO_LAST_SEEN_KEY, String(Date.now()))
   } catch {
     // Ignore storage errors in restricted environments
   }
@@ -46,7 +51,7 @@ function AnimatedRoutes() {
         <Routes location={location}>
           <Route path="/" element={<HomeScreen />} />
           <Route path="/plan" element={<PlanScreen />} />
-          <Route path="/crew" element={<CrewScreen />} />
+          <Route path="/moments" element={<MomentsScreen />} />
           <Route path="/pay" element={<PayScreen />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
@@ -56,8 +61,10 @@ function AnimatedRoutes() {
 }
 
 function AppShell() {
-  const [showIntro, setShowIntro] = useState<boolean>(() => !hasSeenIntro())
+  const [showIntro, setShowIntro] = useState<boolean>(() => shouldShowIntro())
   const { isLoggedIn, prefillCode, openLoginSheet } = useSession()
+  const { isNeonNight } = useNeonNight()
+  const { isConstrained } = usePerfBudget()
 
   useEffect(() => {
     if (!showIntro && !isLoggedIn && prefillCode) {
@@ -71,12 +78,31 @@ function AppShell() {
   }
 
   return (
-    <div className="relative min-h-[100dvh] bg-bg text-ivory">
+    <div
+      data-theme={isNeonNight ? 'neon-night' : 'default'}
+      className={`relative min-h-[100dvh] bg-bg text-ivory ${
+        isConstrained ? 'low-end-mode' : ''
+      }`}
+    >
       {/* Subtle 6% SVG-noise grain overlay */}
       <div className="grain-overlay" aria-hidden="true" />
 
-      {/* Dev-only session & intro replay bar */}
-      <DevSessionBar onReplayPoster={() => setShowIntro(true)} />
+      {/* Ambient Neon Night tint when active */}
+      {isNeonNight && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 12%, rgba(255,46,147,0.14) 0%, transparent 55%)',
+          }}
+        />
+      )}
+
+      {/* Dev-only session & intro replay bar (tree-shaken in production builds) */}
+      {import.meta.env.DEV && (
+        <DevSessionBar onReplayPoster={() => setShowIntro(true)} />
+      )}
 
       {/* Main routes */}
       <AnimatedRoutes />
@@ -87,7 +113,7 @@ function AppShell() {
       {/* Shared 8-box invite code sheet */}
       <LoginSheet />
 
-      {/* First-visit full-bleed poster intro */}
+      {/* First-visit full-bleed poster intro (once per 12h per device) */}
       <AnimatePresence>
         {showIntro && <Poster variant="intro" onEnter={handleEnter} />}
       </AnimatePresence>
@@ -98,11 +124,13 @@ function AppShell() {
 export function App() {
   return (
     <MotionConfig reducedMotion="user">
-      <SessionProvider>
-        <HashRouter>
-          <AppShell />
-        </HashRouter>
-      </SessionProvider>
+      <ThemeProvider>
+        <SessionProvider>
+          <HashRouter>
+            <AppShell />
+          </HashRouter>
+        </SessionProvider>
+      </ThemeProvider>
     </MotionConfig>
   )
 }

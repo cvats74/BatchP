@@ -1,11 +1,17 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { tripRepo } from './mockRepo'
 import { SessionContext, type SessionContextValue } from './sessionContext'
-import { INITIAL_CREW } from './trip'
 import type { Guest } from './types'
 
-const DEFAULT_DEV_GUEST_ID = 'guest-2'
-const SESSION_GUEST_STORAGE_KEY = 'bachparty.session.guestId.v1'
+const STORAGE_GUEST_ID_KEY = 'bachparty.session.guestId.v2'
+const DEV_TOGGLE_GUEST_CODE = 'CREW24K9'
 
 function readUrlCodeParam(): string {
   try {
@@ -32,7 +38,7 @@ function readUrlCodeParam(): string {
 
 function loadStoredGuestId(): string | null {
   try {
-    return window.sessionStorage.getItem(SESSION_GUEST_STORAGE_KEY)
+    return window.localStorage.getItem(STORAGE_GUEST_ID_KEY)
   } catch {
     return null
   }
@@ -41,44 +47,65 @@ function loadStoredGuestId(): string | null {
 function saveStoredGuestId(guestId: string | null): void {
   try {
     if (guestId) {
-      window.sessionStorage.setItem(SESSION_GUEST_STORAGE_KEY, guestId)
+      window.localStorage.setItem(STORAGE_GUEST_ID_KEY, guestId)
     } else {
-      window.sessionStorage.removeItem(SESSION_GUEST_STORAGE_KEY)
+      window.localStorage.removeItem(STORAGE_GUEST_ID_KEY)
     }
   } catch {
-    // Ignore storage errors
+    // Ignore storage access errors
   }
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  // Starts as guest / not logged in unless already verified in this session
-  const [guestId, setGuestId] = useState<string | null>(() => loadStoredGuestId())
+  const [currentGuest, setCurrentGuest] = useState<Guest | null>(null)
   const [prefillCode] = useState<string>(() => readUrlCodeParam())
   const [isLoginSheetOpen, setIsLoginSheetOpen] = useState<boolean>(false)
   const pendingCallbackRef = useRef<((guest: Guest) => void) | undefined>(
     undefined,
   )
 
-  const loginWithCode = useCallback(async (code: string): Promise<Guest | null> => {
-    const guest = await tripRepo.getGuestByCode(code)
-    if (!guest) return null
-    setGuestId(guest.id)
-    saveStoredGuestId(guest.id)
-    return guest
+  useEffect(() => {
+    const storedId = loadStoredGuestId()
+    if (!storedId) return
+
+    let active = true
+    void tripRepo.getGuests().then((guests) => {
+      if (!active) return
+      const match = guests.find((g) => g.id === storedId) ?? null
+      setCurrentGuest(match)
+      if (!match) {
+        saveStoredGuestId(null)
+      }
+    })
+    return () => {
+      active = false
+    }
   }, [])
 
+  const loginWithCode = useCallback(
+    async (code: string): Promise<Guest | null> => {
+      const guest = await tripRepo.loginWithCode(code)
+      if (!guest) return null
+      setCurrentGuest(guest)
+      saveStoredGuestId(guest.id)
+      return guest
+    },
+    [],
+  )
+
   const logout = useCallback(() => {
-    setGuestId(null)
+    setCurrentGuest(null)
     saveStoredGuestId(null)
   }, [])
 
   const toggleDevSession = useCallback(() => {
-    setGuestId((prev) => {
-      const next = prev === null ? DEFAULT_DEV_GUEST_ID : null
-      saveStoredGuestId(next)
-      return next
-    })
-  }, [])
+    if (!import.meta.env.DEV) return
+    if (currentGuest) {
+      logout()
+    } else {
+      void loginWithCode(DEV_TOGGLE_GUEST_CODE)
+    }
+  }, [currentGuest, loginWithCode, logout])
 
   const openLoginSheet = useCallback((onSuccess?: (guest: Guest) => void) => {
     pendingCallbackRef.current = onSuccess
@@ -96,15 +123,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     cb?.(guest)
   }, [])
 
-  const value = useMemo<SessionContextValue>(() => {
-    const currentGuest = guestId
-      ? (INITIAL_CREW.find((g) => g.id === guestId) ?? INITIAL_CREW[1])
-      : null
-
-    return {
+  const value = useMemo<SessionContextValue>(
+    () => ({
       currentGuest,
       isLoggedIn: currentGuest !== null,
-      activeGuestId: currentGuest?.id ?? DEFAULT_DEV_GUEST_ID,
+      activeGuestId: currentGuest?.id ?? null,
       isLoginSheetOpen,
       prefillCode,
       toggleDevSession,
@@ -113,18 +136,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       openLoginSheet,
       closeLoginSheet,
       consumePendingLoginCallback,
-    }
-  }, [
-    guestId,
-    isLoginSheetOpen,
-    prefillCode,
-    toggleDevSession,
-    loginWithCode,
-    logout,
-    openLoginSheet,
-    closeLoginSheet,
-    consumePendingLoginCallback,
-  ])
+    }),
+    [
+      currentGuest,
+      isLoginSheetOpen,
+      prefillCode,
+      toggleDevSession,
+      loginWithCode,
+      logout,
+      openLoginSheet,
+      closeLoginSheet,
+      consumePendingLoginCallback,
+    ],
+  )
 
   return (
     <SessionContext.Provider value={value}>{children}</SessionContext.Provider>

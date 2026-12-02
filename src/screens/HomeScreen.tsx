@@ -1,19 +1,35 @@
-import { motion, useReducedMotion } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { ArrowUpRight, Check, MapPin, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
 import { CountdownTile } from '../components/CountdownTile'
+import { CrewSheet } from '../components/CrewSheet'
 import { CrewTile } from '../components/CrewTile'
 import { NextUpTile } from '../components/NextUpTile'
 import { Poster } from '../components/Poster'
 import { StaySheet } from '../components/StaySheet'
-import { tripRepo } from '../data/mockRepo'
-import { useSession } from '../data/sessionContext'
 import {
   TRIP_DATA,
+  formatShortDate,
   formatStayDates,
-  getResolvedTripWindow,
-} from '../data/trip'
-import type { Guest, Photo, RsvpStatus, ScheduleItem } from '../data/types'
+  tripRepo,
+  useSession,
+  type Guest,
+  type OfficialImage,
+  type Photo,
+  type RsvpStatus,
+  type ScheduleItem,
+} from '../data'
+import { usePerfBudget } from '../lib/perf'
+
+const RSVP_CONFETTI = [
+  { id: 0, x: -44, y: -38, rot: -32, color: '#14B8A6' },
+  { id: 1, x: -16, y: -52, rot: 22, color: '#22D3EE' },
+  { id: 2, x: 18, y: -50, rot: -18, color: '#D4AF37' },
+  { id: 3, x: 46, y: -36, rot: 40, color: '#FF2E93' },
+  { id: 4, x: -30, y: -22, rot: 55, color: '#22D3EE' },
+  { id: 5, x: 30, y: -20, rot: -48, color: '#14B8A6' },
+] as const
 
 function RevealTile({
   children,
@@ -24,14 +40,18 @@ function RevealTile({
   className?: string
   delay?: number
 }) {
-  const prefersReducedMotion = useReducedMotion()
+  const { isConstrained } = usePerfBudget()
 
   return (
     <motion.div
-      initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+      initial={isConstrained ? false : { opacity: 0, y: 12 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 0.15 }}
-      transition={{ duration: 0.42, delay: prefersReducedMotion ? 0 : delay, ease: 'easeOut' }}
+      transition={{
+        duration: 0.42,
+        delay: isConstrained ? 0 : delay,
+        ease: 'easeOut',
+      }}
       className={className}
     >
       {children}
@@ -41,56 +61,79 @@ function RevealTile({
 
 export function HomeScreen() {
   const { activeGuestId, isLoggedIn, openLoginSheet } = useSession()
+  const { isConstrained } = usePerfBudget()
+
   const [guests, setGuests] = useState<Guest[]>([])
   const [schedule, setSchedule] = useState<ScheduleItem[]>([])
-  const [moments, setMoments] = useState<Photo[]>([])
+  const [officialHighlights, setOfficialHighlights] = useState<OfficialImage[]>(
+    [],
+  )
+  const [latestUploads, setLatestUploads] = useState<Photo[]>([])
   const [stayOpen, setStayOpen] = useState(false)
+  const [crewOpen, setCrewOpen] = useState(false)
+  const [rsvpBurstKey, setRsvpBurstKey] = useState(0)
 
   useEffect(() => {
     let active = true
     void Promise.all([
       tripRepo.getGuests(),
       tripRepo.getSchedule(),
-      tripRepo.getMoments(),
-    ]).then(([g, s, m]) => {
+      tripRepo.getOfficialImages(),
+      tripRepo.listPhotos(),
+    ]).then(([g, s, official, uploads]) => {
       if (!active) return
       setGuests(g)
       setSchedule(s)
-      setMoments(m)
+      setOfficialHighlights(official)
+      setLatestUploads(uploads.slice(0, 6))
     })
     return () => {
       active = false
     }
   }, [])
 
-  const { startDate, endDate } = getResolvedTripWindow()
-  const stayDates = formatStayDates(startDate, endDate)
+  const stayDates = formatStayDates()
+  const rsvpDeadlineLabel = `RSVP by ${formatShortDate(TRIP_DATA.rsvpDeadlineIso)}`
 
   const confirmedGuests = guests.filter((g) => g.rsvp === 'in')
-  const myGuest = isLoggedIn ? guests.find((g) => g.id === activeGuestId) : undefined
+  const myGuest =
+    isLoggedIn && activeGuestId
+      ? guests.find((g) => g.id === activeGuestId)
+      : undefined
   const myRsvp: RsvpStatus = myGuest?.rsvp ?? 'pending'
 
   const handleRsvp = (status: 'in' | 'out') => {
-    if (!isLoggedIn) {
+    if (!isLoggedIn || !activeGuestId) {
       openLoginSheet((guest) => {
         void tripRepo.updateGuestRsvp(guest.id, status).then((updated) => {
           setGuests(updated)
+          if (status === 'in' && !isConstrained) {
+            setRsvpBurstKey((k) => k + 1)
+          }
         })
       })
       return
     }
     void tripRepo.updateGuestRsvp(activeGuestId, status).then((updated) => {
       setGuests(updated)
+      if (status === 'in' && !isConstrained) {
+        setRsvpBurstKey((k) => k + 1)
+      }
     })
   }
 
   return (
-    <div className="mx-auto w-full max-w-[390px] px-4 pt-3 pb-32">
+    <div className="mx-auto w-full max-w-[390px] px-4 pt-4 pb-32">
       {/* Shorter Hero Poster */}
       <Poster variant="hero" />
 
-      {/* 2-Column Bento Grid */}
-      <div className="mt-3.5 grid grid-cols-2 gap-3">
+      {/* Playful classy tagline */}
+      <p className="caps-label mt-3 text-center text-[10px] tracking-[0.26em] text-gold/85">
+        The Final Weekend · {TRIP_DATA.place}
+      </p>
+
+      {/* 2-Column Bento Grid (consistent 8px spacing: gap-4 = 16px) */}
+      <div className="mt-3 grid grid-cols-2 gap-4">
         {/* 1. Countdown (full width) */}
         <RevealTile className="col-span-2">
           <CountdownTile />
@@ -98,10 +141,11 @@ export function HomeScreen() {
 
         {/* 2. Stay tile (1 col) */}
         <RevealTile className="col-span-1" delay={0.04}>
-          <button
+          <motion.button
             type="button"
             onClick={() => setStayOpen(true)}
-            className="glass-card flex h-full w-full flex-col justify-between p-4 text-left transition-transform active:scale-[0.98]"
+            whileTap={isConstrained ? undefined : { scale: 0.98 }}
+            className="glass-card flex h-full w-full flex-col justify-between p-4 text-left"
           >
             <div className="flex w-full items-center justify-between">
               <span className="caps-label text-gold/90">Stay</span>
@@ -126,21 +170,45 @@ export function HomeScreen() {
             <p className="mt-4 text-[11px] font-medium text-cyan">
               Directions & host →
             </p>
-          </button>
+          </motion.button>
         </RevealTile>
 
         {/* 3. RSVP tile (1 col) */}
         <RevealTile className="col-span-1" delay={0.08}>
-          <div className="glass-card flex h-full flex-col justify-between p-4">
+          <div className="glass-card relative flex h-full flex-col justify-between overflow-hidden p-4">
+            {rsvpBurstKey > 0 && !isConstrained && (
+              <div
+                key={rsvpBurstKey}
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-8 left-1/2 z-20"
+              >
+                {RSVP_CONFETTI.map((p) => (
+                  <motion.span
+                    key={p.id}
+                    initial={{ x: 0, y: 0, opacity: 1, rotate: 0 }}
+                    animate={{
+                      x: p.x,
+                      y: p.y,
+                      opacity: [1, 1, 0],
+                      rotate: p.rot,
+                    }}
+                    transition={{ duration: 0.75, ease: 'easeOut' }}
+                    className="absolute block h-2 w-1 rounded-xs"
+                    style={{ backgroundColor: p.color }}
+                  />
+                ))}
+              </div>
+            )}
+
             <div>
               <div className="flex items-center justify-between gap-1">
                 <span className="caps-label text-gold/90">RSVP</span>
                 <span className="tabular-lining text-[11px] font-medium text-teal">
-                  {confirmedGuests.length} of {guests.length || TRIP_DATA.crewCount} in
+                  {confirmedGuests.length} of{' '}
+                  {guests.length || TRIP_DATA.crewCount} in
                 </span>
               </div>
 
-              {/* Avatar stack */}
               <div className="mt-3 flex items-center -space-x-2">
                 {confirmedGuests.slice(0, 4).map((g) => (
                   <span
@@ -158,13 +226,14 @@ export function HomeScreen() {
               </div>
 
               <p className="mt-2.5 text-[11px] text-muted">
-                {TRIP_DATA.rsvpDeadlineLabel}
+                {rsvpDeadlineLabel}
               </p>
             </div>
 
-            <div className="mt-3 grid grid-cols-2 gap-1.5">
-              <button
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <motion.button
                 type="button"
+                whileTap={isConstrained ? undefined : { scale: 0.96 }}
                 onClick={() => handleRsvp('in')}
                 aria-pressed={myRsvp === 'in'}
                 className={`flex min-h-[44px] items-center justify-center gap-1 rounded-xl border px-1.5 text-[11px] font-medium transition-colors ${
@@ -175,10 +244,11 @@ export function HomeScreen() {
               >
                 <Check size={11} className="shrink-0 text-teal" />
                 <span>Accept</span>
-              </button>
+              </motion.button>
 
-              <button
+              <motion.button
                 type="button"
+                whileTap={isConstrained ? undefined : { scale: 0.96 }}
                 onClick={() => handleRsvp('out')}
                 aria-pressed={myRsvp === 'out'}
                 className={`flex min-h-[44px] items-center justify-center gap-1 rounded-xl border px-1.5 text-[11px] font-medium transition-colors ${
@@ -189,7 +259,7 @@ export function HomeScreen() {
               >
                 <X size={11} className="shrink-0 text-coral" />
                 <span>Decline</span>
-              </button>
+              </motion.button>
             </div>
           </div>
         </RevealTile>
@@ -199,18 +269,54 @@ export function HomeScreen() {
           <NextUpTile items={schedule} />
         </RevealTile>
 
-        {/* 5. Moments (full width horizontal snap carousel) */}
+        {/* 5. Moments (latest uploads + official highlights) */}
         <RevealTile className="col-span-2" delay={0.06}>
-          <div className="glass-card p-5">
+          <div className="glass-card p-4">
             <div className="mb-3 flex items-center justify-between">
               <span className="caps-label text-gold/90">Moments</span>
-              <span className="text-[11px] text-muted">Swipe reel →</span>
+              <Link
+                to="/moments"
+                className="text-[11px] font-medium text-cyan hover:underline"
+              >
+                Open wall →
+              </Link>
             </div>
 
             <div className="no-scrollbar -mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-1">
-              {moments.map((photo) => (
-                <article
+              {latestUploads.map((photo) => {
+                const uploader =
+                  guests.find((g) => g.id === photo.guestId)?.name ?? 'Crew'
+                return (
+                  <Link
+                    key={photo.id}
+                    to="/moments"
+                    className="relative flex h-44 w-56 shrink-0 snap-start flex-col justify-end overflow-hidden rounded-2xl border border-gold/35 bg-bg2"
+                  >
+                    <img
+                      src={photo.thumbUrl}
+                      alt={photo.caption || `Photo by ${uploader}`}
+                      width={photo.width}
+                      height={photo.height}
+                      loading="lazy"
+                      decoding="async"
+                      className="absolute inset-0 h-full w-full object-cover"
+                    />
+                    <div className="relative z-10 bg-gradient-to-t from-black/85 via-black/40 to-transparent p-3 pt-8">
+                      <p className="truncate text-[10.5px] font-medium text-gold">
+                        {uploader}
+                      </p>
+                      <p className="truncate text-xs text-ivory">
+                        {photo.caption || 'Fresh from Bhimtal'}
+                      </p>
+                    </div>
+                  </Link>
+                )
+              })}
+
+              {officialHighlights.map((photo) => (
+                <Link
                   key={photo.id}
+                  to="/moments"
                   className="relative flex h-44 w-60 shrink-0 snap-start flex-col justify-between overflow-hidden rounded-2xl border border-gold/30 p-3.5"
                   style={{ background: photo.gradient }}
                 >
@@ -218,7 +324,7 @@ export function HomeScreen() {
                     <span className="caps-label rounded-full border border-white/20 bg-black/25 px-2.5 py-0.5 text-[9.5px] text-ivory/90">
                       {photo.dayLabel}
                     </span>
-                    <span className="text-[10.5px] text-ivory/75">
+                    <span className="text-[10.5px] text-ivory/80">
                       {photo.takenBy}
                     </span>
                   </div>
@@ -231,20 +337,27 @@ export function HomeScreen() {
                       {photo.caption}
                     </p>
                   </div>
-                </article>
+                </Link>
               ))}
             </div>
           </div>
         </RevealTile>
 
-        {/* 6. Crew (full width) */}
+        {/* 6. Crew (full width — opens full-screen Meet the crew sheet) */}
         <RevealTile className="col-span-2" delay={0.07}>
-          <CrewTile guests={guests} />
+          <CrewTile
+            guests={guests}
+            onOpenCrewSheet={() => setCrewOpen(true)}
+          />
         </RevealTile>
       </div>
 
-      {/* Draggable Stay Bottom Sheet */}
       <StaySheet open={stayOpen} onClose={() => setStayOpen(false)} />
+      <CrewSheet
+        open={crewOpen}
+        guests={guests}
+        onClose={() => setCrewOpen(false)}
+      />
     </div>
   )
 }
