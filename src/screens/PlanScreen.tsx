@@ -1,0 +1,527 @@
+import {
+  AnimatePresence,
+  motion,
+  useReducedMotion,
+  type PanInfo,
+} from 'framer-motion'
+import {
+  Car,
+  Check,
+  Clock3,
+  Coffee,
+  Compass,
+  Flame,
+  MapPin,
+  Mountain,
+  Sparkles,
+  Wine,
+} from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { tripRepo } from '../data/mockRepo'
+import { useSession } from '../data/sessionContext'
+import { TRIP_DATA, getResolvedTripWindow } from '../data/trip'
+import type { Poll, ScheduleIcon, ScheduleItem } from '../data/types'
+
+type PlanTab = 'schedule' | 'polls'
+type TripDay = 1 | 2 | 3
+
+const SPRING_TAB = {
+  type: 'spring' as const,
+  stiffness: 260,
+  damping: 28,
+}
+
+const ICON_MAP: Record<ScheduleIcon, typeof Compass> = {
+  wine: Wine,
+  flame: Flame,
+  mountain: Mountain,
+  sparkles: Sparkles,
+  coffee: Coffee,
+  car: Car,
+  compass: Compass,
+}
+
+function formatDayChipDate(startDate: Date, dayOffset: number): string {
+  const d = new Date(startDate.getTime())
+  d.setDate(d.getDate() + dayOffset)
+  return d.toLocaleDateString('en-US', { day: 'numeric', month: 'short' })
+}
+
+function formatTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}
+
+function formatClosesIn(closesAtIso: string, nowMs: number): {
+  label: string
+  closed: boolean
+} {
+  const targetMs = new Date(closesAtIso).getTime()
+  const diffMs = targetMs - nowMs
+  if (diffMs <= 0) {
+    return { label: 'Closed', closed: true }
+  }
+  const totalMin = Math.max(1, Math.floor(diffMs / 60000))
+  if (totalMin < 60) {
+    return { label: `Closes in ${totalMin}m`, closed: false }
+  }
+  const totalHours = Math.floor(totalMin / 60)
+  const remMin = totalMin % 60
+  if (totalHours < 24) {
+    return {
+      label:
+        remMin > 0
+          ? `Closes in ${totalHours}h ${remMin}m`
+          : `Closes in ${totalHours}h`,
+      closed: false,
+    }
+  }
+  const days = Math.floor(totalHours / 24)
+  const remHours = totalHours % 24
+  return {
+    label: remHours > 0 ? `Closes in ${days}d ${remHours}h` : `Closes in ${days}d`,
+    closed: false,
+  }
+}
+
+function isDay2Night(item: ScheduleItem): boolean {
+  if (item.day !== 2) return false
+  if (item.highlight) return true
+  return new Date(item.startIso).getHours() >= 20
+}
+
+export function PlanScreen() {
+  const prefersReducedMotion = useReducedMotion()
+  const { isLoggedIn, activeGuestId, openLoginSheet } = useSession()
+
+  const [tab, setTab] = useState<PlanTab>('schedule')
+  const [selectedDay, setSelectedDay] = useState<TripDay>(1)
+  const [dayDirection, setDayDirection] = useState<1 | -1>(1)
+  const [schedule, setSchedule] = useState<ScheduleItem[]>([])
+  const [polls, setPolls] = useState<Poll[]>([])
+  const [nowMs, setNowMs] = useState(() => Date.now())
+
+  useEffect(() => {
+    let active = true
+    void Promise.all([tripRepo.getSchedule(), tripRepo.getPolls()]).then(
+      ([s, p]) => {
+        if (!active) return
+        setSchedule(s)
+        setPolls(p)
+      },
+    )
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 30000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  const { startDate, endDate } = getResolvedTripWindow()
+  const isInsideTrip = nowMs >= startDate.getTime() && nowMs <= endDate.getTime()
+
+  const dayChips = useMemo(
+    () =>
+      ([1, 2, 3] as const).map((day) => ({
+        day,
+        dateLabel: formatDayChipDate(startDate, day - 1),
+      })),
+    [startDate],
+  )
+
+  const dayItems = useMemo(
+    () => schedule.filter((item) => item.day === selectedDay),
+    [schedule, selectedDay],
+  )
+
+  const selectDay = (nextDay: TripDay) => {
+    if (nextDay === selectedDay) return
+    setDayDirection(nextDay > selectedDay ? 1 : -1)
+    setSelectedDay(nextDay)
+  }
+
+  const handleScheduleSwipe = (
+    _e: MouseEvent | TouchEvent | PointerEvent,
+    info: PanInfo,
+  ) => {
+    if (info.offset.x < -50 && selectedDay < 3) {
+      selectDay((selectedDay + 1) as TripDay)
+    } else if (info.offset.x > 50 && selectedDay > 1) {
+      selectDay((selectedDay - 1) as TripDay)
+    }
+  }
+
+  const handleVote = (poll: Poll, optionId: string) => {
+    const closed = nowMs >= new Date(poll.closesAtIso).getTime()
+    if (closed) return
+
+    if (!isLoggedIn) {
+      openLoginSheet((guest) => {
+        void tripRepo.castVote(poll.id, optionId, guest.id).then((updated) => {
+          setPolls(updated)
+        })
+      })
+      return
+    }
+
+    void tripRepo.castVote(poll.id, optionId, activeGuestId).then((updated) => {
+      setPolls(updated)
+    })
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-[390px] px-4 pt-4 pb-32">
+      <header className="mb-4">
+        <p className="caps-label text-gold/90">Weekend Itinerary</p>
+        <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight text-ivory">
+          The Plan
+        </h1>
+        <p className="mt-1 text-xs text-muted">
+          Three days in {TRIP_DATA.place} · swipe between days or vote below.
+        </p>
+      </header>
+
+      {/* Segmented Control: Schedule | Polls */}
+      <div
+        role="tablist"
+        aria-label="Plan sections"
+        className="mb-5 grid grid-cols-2 gap-1 rounded-full border border-gold/30 bg-bg2/80 p-1"
+      >
+        {(
+          [
+            { id: 'schedule', label: 'Schedule' },
+            { id: 'polls', label: 'Polls' },
+          ] as const
+        ).map(({ id, label }) => {
+          const active = tab === id
+          return (
+            <button
+              key={id}
+              role="tab"
+              type="button"
+              aria-selected={active}
+              onClick={() => setTab(id)}
+              className="relative flex min-h-[44px] items-center justify-center rounded-full text-xs font-medium tracking-wide transition-colors"
+              style={{
+                color: active ? 'var(--color-ivory)' : 'var(--color-muted)',
+              }}
+            >
+              {active && (
+                <motion.span
+                  layoutId="plan-segment-pill"
+                  transition={SPRING_TAB}
+                  className="absolute inset-0 rounded-full"
+                  style={{
+                    background:
+                      'linear-gradient(135deg, rgba(34, 211, 238, 0.22) 0%, rgba(255, 46, 147, 0.22) 100%)',
+                    border: '1px solid rgba(212, 175, 55, 0.5)',
+                    boxShadow: '0 0 16px rgba(34, 211, 238, 0.18)',
+                  }}
+                />
+              )}
+              <span className="relative z-10">{label}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      {tab === 'schedule' ? (
+        <section aria-label="Trip schedule">
+          {/* Day 1 / 2 / 3 Chips */}
+          <div className="mb-5 grid grid-cols-3 gap-2">
+            {dayChips.map(({ day, dateLabel }) => {
+              const active = selectedDay === day
+              const isDay2 = day === 2
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  onClick={() => selectDay(day)}
+                  aria-pressed={active}
+                  className={`flex min-h-[46px] flex-col items-center justify-center rounded-2xl border px-2 py-1.5 text-center transition-colors ${
+                    active
+                      ? isDay2
+                        ? 'border-magenta/65 bg-magenta/16 text-ivory shadow-[0_0_18px_rgba(255,46,147,0.22)]'
+                        : 'border-cyan/65 bg-cyan/16 text-ivory shadow-[0_0_18px_rgba(34,211,238,0.18)]'
+                      : 'border-gold/25 bg-white/4 text-muted hover:text-ivory'
+                  }`}
+                >
+                  <span className="caps-label text-[10px]">Day {day}</span>
+                  <span className="tabular-lining mt-0.5 text-xs font-medium">
+                    {dateLabel}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+
+          {/* Horizontal swipe container for timeline */}
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={selectedDay}
+              drag={prefersReducedMotion ? false : 'x'}
+              dragConstraints={{ left: 0, right: 0 }}
+              dragElastic={0.22}
+              onDragEnd={handleScheduleSwipe}
+              initial={
+                prefersReducedMotion
+                  ? { opacity: 0 }
+                  : { opacity: 0, x: dayDirection * 24 }
+              }
+              animate={{ opacity: 1, x: 0 }}
+              exit={
+                prefersReducedMotion
+                  ? { opacity: 0 }
+                  : { opacity: 0, x: dayDirection * -24 }
+              }
+              transition={{ duration: 0.28, ease: 'easeOut' }}
+              className="relative pl-6"
+            >
+              {/* Vertical timeline line */}
+              <div
+                aria-hidden="true"
+                className={`absolute top-3 bottom-3 left-[11px] w-px ${
+                  selectedDay === 2
+                    ? 'bg-gradient-to-b from-cyan/45 via-magenta/55 to-magenta/20'
+                    : 'bg-gradient-to-b from-cyan/50 via-cyan/25 to-gold/20'
+                }`}
+              />
+
+              <div className="space-y-4">
+                {dayItems.map((item, idx) => {
+                  const Icon = item.icon ? ICON_MAP[item.icon] : Compass
+                  const isMagentaNight = isDay2Night(item)
+                  const startMs = new Date(item.startIso).getTime()
+                  const endMs = item.endIso
+                    ? new Date(item.endIso).getTime()
+                    : startMs + 90 * 60000
+                  const isCurrentNow =
+                    isInsideTrip && nowMs >= startMs && nowMs <= endMs
+
+                  return (
+                    <motion.article
+                      key={item.id}
+                      initial={
+                        prefersReducedMotion
+                          ? false
+                          : { opacity: 0, y: 12 }
+                      }
+                      whileInView={{ opacity: 1, y: 0 }}
+                      viewport={{ once: true, amount: 0.15 }}
+                      transition={{
+                        duration: 0.38,
+                        delay: prefersReducedMotion ? 0 : idx * 0.05,
+                        ease: 'easeOut',
+                      }}
+                      className="relative"
+                    >
+                      {/* Glowing timeline node */}
+                      <span
+                        aria-hidden="true"
+                        className={`absolute top-5 -left-6 flex h-6 w-6 items-center justify-center rounded-full border ${
+                          isMagentaNight
+                            ? 'border-magenta bg-bg text-magenta shadow-[0_0_16px_rgba(255,46,147,0.7)]'
+                            : 'border-cyan bg-bg text-cyan shadow-[0_0_14px_rgba(34,211,238,0.55)]'
+                        }`}
+                      >
+                        <Icon size={12} />
+                      </span>
+
+                      <div
+                        className={`glass-card p-4 ${
+                          isMagentaNight
+                            ? '!border-magenta/55 shadow-[0_14px_34px_rgba(255,46,147,0.16)]'
+                            : ''
+                        }`}
+                        style={
+                          isMagentaNight
+                            ? {
+                                background:
+                                  'linear-gradient(155deg, rgba(255,46,147,0.14) 0%, rgba(18,26,61,0.82) 100%)',
+                              }
+                            : undefined
+                        }
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`tabular-lining text-xs font-medium ${
+                              isMagentaNight ? 'text-magenta' : 'text-cyan'
+                            }`}
+                          >
+                            {formatTime(item.startIso)}
+                            {item.endIso ? ` – ${formatTime(item.endIso)}` : ''}
+                          </span>
+
+                          {isCurrentNow ? (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-teal/60 bg-teal/20 px-2.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-teal">
+                              <span className="h-1.5 w-1.5 rounded-full bg-teal shadow-[0_0_6px_#14B8A6]" />
+                              now
+                            </span>
+                          ) : isMagentaNight ? (
+                            <span className="caps-label rounded-full border border-magenta/50 bg-magenta/15 px-2 py-0.5 text-[9.5px] text-ivory">
+                              Neon Night
+                            </span>
+                          ) : null}
+                        </div>
+
+                        <h2
+                          className={`mt-1.5 font-display text-xl font-semibold ${
+                            isMagentaNight ? 'neon-sign-static' : 'text-ivory'
+                          }`}
+                        >
+                          {item.title}
+                        </h2>
+                        <p className="mt-1 text-xs leading-relaxed text-muted">
+                          {item.subtitle}
+                        </p>
+
+                        <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-ivory/85">
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin
+                              size={12}
+                              className={
+                                isMagentaNight ? 'text-magenta' : 'text-cyan'
+                              }
+                            />
+                            {item.location}
+                          </span>
+                          {item.dressCode && (
+                            <span className="rounded-full border border-magenta/45 bg-magenta/12 px-2.5 py-0.5 text-[10.5px] text-ivory">
+                              {item.dressCode}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </motion.article>
+                  )
+                })}
+              </div>
+            </motion.div>
+          </AnimatePresence>
+        </section>
+      ) : (
+        <section aria-label="Crew polls" className="space-y-4">
+          {polls.map((poll, idx) => {
+            const totalVotes = poll.votes.length
+            const myVote = isLoggedIn
+              ? poll.votes.find((v) => v.guestId === activeGuestId)
+              : undefined
+            const { label: timerLabel, closed } = formatClosesIn(
+              poll.closesAtIso,
+              nowMs,
+            )
+
+            return (
+              <motion.article
+                key={poll.id}
+                initial={
+                  prefersReducedMotion ? false : { opacity: 0, y: 12 }
+                }
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.15 }}
+                transition={{
+                  duration: 0.38,
+                  delay: prefersReducedMotion ? 0 : idx * 0.05,
+                }}
+                className="glass-card p-5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="caps-label text-gold/90">Crew Poll</span>
+                  <span className="tabular-lining inline-flex items-center gap-1 text-[11px] text-muted">
+                    <Clock3 size={12} className="text-cyan" />
+                    {timerLabel}
+                  </span>
+                </div>
+
+                <h2 className="mt-2 font-display text-xl font-semibold text-ivory">
+                  {poll.question}
+                </h2>
+
+                <div className="mt-4 space-y-2.5">
+                  {poll.options.map((opt) => {
+                    const count = poll.votes.filter(
+                      (v) => v.optionId === opt.id,
+                    ).length
+                    const pct =
+                      totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0
+                    const isMine = myVote?.optionId === opt.id
+
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={closed}
+                        onClick={() => handleVote(poll, opt.id)}
+                        aria-pressed={isMine}
+                        className={`relative flex min-h-[46px] w-full items-center justify-between overflow-hidden rounded-2xl border px-3.5 py-2.5 text-left transition-colors ${
+                          isMine
+                            ? 'border-cyan/65 bg-bg2/90'
+                            : 'border-gold/25 bg-bg2/55 hover:border-gold/45'
+                        } disabled:cursor-default`}
+                      >
+                        {/* Animated GPU scaleX fill */}
+                        <motion.span
+                          aria-hidden="true"
+                          initial={
+                            prefersReducedMotion
+                              ? { scaleX: pct / 100 }
+                              : { scaleX: 0 }
+                          }
+                          animate={{ scaleX: pct / 100 }}
+                          transition={{
+                            duration: prefersReducedMotion ? 0 : 0.45,
+                            ease: 'easeOut',
+                          }}
+                          style={{
+                            transformOrigin: 'left center',
+                            background: isMine
+                              ? 'linear-gradient(90deg, rgba(34,211,238,0.26) 0%, rgba(255,46,147,0.18) 100%)'
+                              : 'rgba(255, 255, 255, 0.08)',
+                          }}
+                          className="pointer-events-none absolute inset-0"
+                        />
+
+                        <span className="relative z-10 pr-3 text-xs font-medium text-ivory">
+                          {opt.label}
+                          {isMine && (
+                            <span className="mt-0.5 inline-flex items-center gap-1 pl-2 text-[10.5px] text-cyan">
+                              <Check size={11} />
+                              you voted
+                            </span>
+                          )}
+                        </span>
+
+                        <span className="tabular-lining relative z-10 shrink-0 text-right">
+                          <span className="block text-xs font-semibold text-ivory">
+                            {pct}%
+                          </span>
+                          <span className="block text-[10px] text-muted">
+                            {count} {count === 1 ? 'vote' : 'votes'}
+                          </span>
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+
+                <p className="tabular-lining mt-3 text-[11px] text-muted">
+                  {totalVotes} total {totalVotes === 1 ? 'vote' : 'votes'} ·{' '}
+                  {closed
+                    ? 'Voting closed'
+                    : isLoggedIn
+                      ? 'Tap any option to change your vote'
+                      : 'Tap any option to sign in & vote'}
+                </p>
+              </motion.article>
+            )
+          })}
+        </section>
+      )}
+    </div>
+  )
+}
