@@ -1,0 +1,1526 @@
+This file is a merged representation of the entire codebase, combined into a single document by Repomix.
+The content has been processed where content has been compressed (code blocks are separated by ⋮---- delimiter).
+
+<file_summary>
+This section contains a summary of this file.
+
+<purpose>
+This file contains a packed representation of the entire repository's contents.
+It is designed to be easily consumable by AI systems for analysis, code review,
+or other automated processes.
+</purpose>
+
+<file_format>
+The content is organized as follows:
+1. This summary section
+2. Repository information
+3. Directory structure
+4. Repository files (if enabled)
+5. Multiple file entries, each consisting of:
+  - File path as an attribute
+  - Full contents of the file
+</file_format>
+
+<usage_guidelines>
+- This file should be treated as read-only. Any changes should be made to the
+  original repository files, not this packed version.
+- When processing this file, use the file path to distinguish
+  between different files in the repository.
+- Be aware that this file may contain sensitive information. Handle it with
+  the same level of security as you would the original repository.
+</usage_guidelines>
+
+<notes>
+- Some files may have been excluded based on .gitignore rules and Repomix's configuration
+- Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
+- Files matching patterns in .gitignore are excluded
+- Files matching default ignore patterns are excluded
+- Content has been compressed - code blocks are separated by ⋮---- delimiter
+- Files are sorted by Git change count (files with more changes are at the bottom)
+</notes>
+
+</file_summary>
+
+<directory_structure>
+public/
+  media/
+    official/
+      README.md
+  favicon.svg
+src/
+  components/
+    CountdownTile.tsx
+    CrewSheet.tsx
+    CrewTile.tsx
+    DevSessionBar.tsx
+    LoginSheet.tsx
+    NextUpTile.tsx
+    Poster.tsx
+    StaySheet.tsx
+    TabBar.tsx
+    UploadSheet.tsx
+  data/
+    index.ts
+    mockRepo.ts
+    photoStore.ts
+    repo.ts
+    session.tsx
+    sessionContext.ts
+    theme.tsx
+    themeContext.ts
+    trip.ts
+    types.ts
+  lib/
+    image.ts
+    perf.ts
+  screens/
+    HomeScreen.tsx
+    MomentsScreen.tsx
+    PayScreen.tsx
+    PlanScreen.tsx
+  App.tsx
+  index.css
+  main.tsx
+.gitignore
+BatchP.zip
+eslint.config.js
+GEMINI.md
+index.html
+NOTES.md
+package.json
+PROGRESS.md
+README.md
+tsconfig.app.json
+tsconfig.json
+tsconfig.node.json
+vite.config.ts
+</directory_structure>
+
+<files>
+This section contains the contents of the repository's files.
+
+<file path="public/media/official/README.md">
+# Official Curated Images
+
+Place curated high-resolution trip highlights in this folder (`public/media/official/`).
+
+## Format Guidelines
+- **Dimensions**: `1600x1000` (16:10 landscape) or matching portrait/square crops
+- **Encoding**: WebP or JPEG at quality `85` (`q85`)
+- **Handling**: Curated assets in `public/media/official/` are served statically and are **never recompressed** by the client-side upload pipeline (`src/lib/image.ts`).
+- **Sourcing**: Only use owned/crew photography or local gradient/SVG art—never scrape or hotlink third-party images.
+</file>
+
+<file path="public/favicon.svg">
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="46" fill="none" viewBox="0 0 48 46"><path fill="#863bff" d="M25.946 44.938c-.664.845-2.021.375-2.021-.698V33.937a2.26 2.26 0 0 0-2.262-2.262H10.287c-.92 0-1.456-1.04-.92-1.788l7.48-10.471c1.07-1.497 0-3.578-1.842-3.578H1.237c-.92 0-1.456-1.04-.92-1.788L10.013.474c.214-.297.556-.474.92-.474h28.894c.92 0 1.456 1.04.92 1.788l-7.48 10.471c-1.07 1.498 0 3.579 1.842 3.579h11.377c.943 0 1.473 1.088.89 1.83L25.947 44.94z" style="fill:#863bff;fill:color(display-p3 .5252 .23 1);fill-opacity:1"/><mask id="a" width="48" height="46" x="0" y="0" maskUnits="userSpaceOnUse" style="mask-type:alpha"><path fill="#000" d="M25.842 44.938c-.664.844-2.021.375-2.021-.698V33.937a2.26 2.26 0 0 0-2.262-2.262H10.183c-.92 0-1.456-1.04-.92-1.788l7.48-10.471c1.07-1.498 0-3.579-1.842-3.579H1.133c-.92 0-1.456-1.04-.92-1.787L9.91.473c.214-.297.556-.474.92-.474h28.894c.92 0 1.456 1.04.92 1.788l-7.48 10.471c-1.07 1.498 0 3.578 1.842 3.578h11.377c.943 0 1.473 1.088.89 1.832L25.843 44.94z" style="fill:#000;fill-opacity:1"/></mask><g mask="url(#a)"><g filter="url(#b)"><ellipse cx="5.508" cy="14.704" fill="#ede6ff" rx="5.508" ry="14.704" style="fill:#ede6ff;fill:color(display-p3 .9275 .9033 1);fill-opacity:1" transform="matrix(.00324 1 1 -.00324 -4.47 31.516)"/></g><g filter="url(#c)"><ellipse cx="10.399" cy="29.851" fill="#ede6ff" rx="10.399" ry="29.851" style="fill:#ede6ff;fill:color(display-p3 .9275 .9033 1);fill-opacity:1" transform="matrix(.00324 1 1 -.00324 -39.328 7.883)"/></g><g filter="url(#d)"><ellipse cx="5.508" cy="30.487" fill="#7e14ff" rx="5.508" ry="30.487" style="fill:#7e14ff;fill:color(display-p3 .4922 .0767 1);fill-opacity:1" transform="rotate(89.814 -25.913 -14.639)scale(1 -1)"/></g><g filter="url(#e)"><ellipse cx="5.508" cy="30.599" fill="#7e14ff" rx="5.508" ry="30.599" style="fill:#7e14ff;fill:color(display-p3 .4922 .0767 1);fill-opacity:1" transform="rotate(89.814 -32.644 -3.334)scale(1 -1)"/></g><g filter="url(#f)"><ellipse cx="5.508" cy="30.599" fill="#7e14ff" rx="5.508" ry="30.599" style="fill:#7e14ff;fill:color(display-p3 .4922 .0767 1);fill-opacity:1" transform="matrix(.00324 1 1 -.00324 -34.34 30.47)"/></g><g filter="url(#g)"><ellipse cx="14.072" cy="22.078" fill="#ede6ff" rx="14.072" ry="22.078" style="fill:#ede6ff;fill:color(display-p3 .9275 .9033 1);fill-opacity:1" transform="rotate(93.35 24.506 48.493)scale(-1 1)"/></g><g filter="url(#h)"><ellipse cx="3.47" cy="21.501" fill="#7e14ff" rx="3.47" ry="21.501" style="fill:#7e14ff;fill:color(display-p3 .4922 .0767 1);fill-opacity:1" transform="rotate(89.009 28.708 47.59)scale(-1 1)"/></g><g filter="url(#i)"><ellipse cx="3.47" cy="21.501" fill="#7e14ff" rx="3.47" ry="21.501" style="fill:#7e14ff;fill:color(display-p3 .4922 .0767 1);fill-opacity:1" transform="rotate(89.009 28.708 47.59)scale(-1 1)"/></g><g filter="url(#j)"><ellipse cx=".387" cy="8.972" fill="#7e14ff" rx="4.407" ry="29.108" style="fill:#7e14ff;fill:color(display-p3 .4922 .0767 1);fill-opacity:1" transform="rotate(39.51 .387 8.972)"/></g><g filter="url(#k)"><ellipse cx="47.523" cy="-6.092" fill="#7e14ff" rx="4.407" ry="29.108" style="fill:#7e14ff;fill:color(display-p3 .4922 .0767 1);fill-opacity:1" transform="rotate(37.892 47.523 -6.092)"/></g><g filter="url(#l)"><ellipse cx="41.412" cy="6.333" fill="#47bfff" rx="5.971" ry="9.665" style="fill:#47bfff;fill:color(display-p3 .2799 .748 1);fill-opacity:1" transform="rotate(37.892 41.412 6.333)"/></g><g filter="url(#m)"><ellipse cx="-1.879" cy="38.332" fill="#7e14ff" rx="4.407" ry="29.108" style="fill:#7e14ff;fill:color(display-p3 .4922 .0767 1);fill-opacity:1" transform="rotate(37.892 -1.88 38.332)"/></g><g filter="url(#n)"><ellipse cx="-1.879" cy="38.332" fill="#7e14ff" rx="4.407" ry="29.108" style="fill:#7e14ff;fill:color(display-p3 .4922 .0767 1);fill-opacity:1" transform="rotate(37.892 -1.88 38.332)"/></g><g filter="url(#o)"><ellipse cx="35.651" cy="29.907" fill="#7e14ff" rx="4.407" ry="29.108" style="fill:#7e14ff;fill:color(display-p3 .4922 .0767 1);fill-opacity:1" transform="rotate(37.892 35.651 29.907)"/></g><g filter="url(#p)"><ellipse cx="38.418" cy="32.4" fill="#47bfff" rx="5.971" ry="15.297" style="fill:#47bfff;fill:color(display-p3 .2799 .748 1);fill-opacity:1" transform="rotate(37.892 38.418 32.4)"/></g></g><defs><filter id="b" width="60.045" height="41.654" x="-19.77" y="16.149" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="7.659"/></filter><filter id="c" width="90.34" height="51.437" x="-54.613" y="-7.533" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="7.659"/></filter><filter id="d" width="79.355" height="29.4" x="-49.64" y="2.03" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="4.596"/></filter><filter id="e" width="79.579" height="29.4" x="-45.045" y="20.029" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="4.596"/></filter><filter id="f" width="79.579" height="29.4" x="-43.513" y="21.178" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="4.596"/></filter><filter id="g" width="74.749" height="58.852" x="15.756" y="-17.901" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="7.659"/></filter><filter id="h" width="61.377" height="25.362" x="23.548" y="2.284" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="4.596"/></filter><filter id="i" width="61.377" height="25.362" x="23.548" y="2.284" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="4.596"/></filter><filter id="j" width="56.045" height="63.649" x="-27.636" y="-22.853" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="4.596"/></filter><filter id="k" width="54.814" height="64.646" x="20.116" y="-38.415" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="4.596"/></filter><filter id="l" width="33.541" height="35.313" x="24.641" y="-11.323" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="4.596"/></filter><filter id="m" width="54.814" height="64.646" x="-29.286" y="6.009" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="4.596"/></filter><filter id="n" width="54.814" height="64.646" x="-29.286" y="6.009" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="4.596"/></filter><filter id="o" width="54.814" height="64.646" x="8.244" y="-2.416" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="4.596"/></filter><filter id="p" width="39.409" height="43.623" x="18.713" y="10.588" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="4.596"/></filter></defs></svg>
+</file>
+
+<file path="src/components/CrewSheet.tsx">
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { RotateCw, X } from 'lucide-react'
+import { useState } from 'react'
+import { TRIP_DATA, type AccentToken, type Guest, type RsvpStatus } from '../data'
+⋮----
+interface CrewSheetProps {
+  open: boolean
+  guests: Guest[]
+  onClose: () => void
+}
+⋮----
+{/* Front */}
+⋮----
+{/* Back */}
+</file>
+
+<file path="src/components/UploadSheet.tsx">
+import { AnimatePresence, motion, type PanInfo } from 'framer-motion'
+import { Camera, Check, ImagePlus, Sparkles, X } from 'lucide-react'
+import { useRef, useState, type ChangeEvent } from 'react'
+import { tripRepo, useSession, type Photo } from '../data'
+import { processImageFile, type ProcessedImage } from '../lib/image'
+import { usePerfBudget } from '../lib/perf'
+⋮----
+interface UploadSheetProps {
+  open: boolean
+  isFirstUploadForGuest: boolean
+  onClose: () => void
+  onUploaded: (photos: Photo[]) => void
+}
+⋮----
+interface PolaroidDraft {
+  localId: string
+  fileName: string
+  previewUrl: string
+  caption: string
+  progress: number
+  status: 'compressing' | 'ready' | 'developing' | 'done' | 'error'
+  summaryLabel?: string
+  error?: string
+  processed?: ProcessedImage
+  uploadedPhoto?: Photo
+}
+⋮----
+const clearPreviews = (list: PolaroidDraft[]) =>
+⋮----
+const handleClose = () =>
+⋮----
+const handleFilesSelected = async (e: ChangeEvent<HTMLInputElement>) =>
+⋮----
+// Allow polaroid "develop" blur/sepia -> sharp (~1.2s) before flying into wall
+⋮----
+if (!isUploading && (info.offset.y > 85 || info.velocity.y > 320))
+⋮----
+{/* Hidden file input (camera & library allowed) */}
+⋮----
+{/* Polaroid preview tiles */}
+</file>
+
+<file path="src/data/index.ts">
+
+</file>
+
+<file path="src/data/photoStore.ts">
+export interface StoredPhotoRecord {
+  id: string
+  guestId: string
+  caption: string
+  width: number
+  height: number
+  createdAt: string
+  displayBlob: Blob
+  thumbBlob: Blob
+}
+⋮----
+function openDatabase(): Promise<IDBDatabase>
+⋮----
+export async function putStoredPhoto(record: StoredPhotoRecord): Promise<void>
+⋮----
+// Fallback remains in memoryStore
+⋮----
+export async function getAllStoredPhotos(): Promise<StoredPhotoRecord[]>
+⋮----
+export async function getStoredPhotoById(
+  id: string,
+): Promise<StoredPhotoRecord | null>
+⋮----
+export async function removeStoredPhoto(id: string): Promise<void>
+⋮----
+// Already removed from memoryStore
+</file>
+
+<file path="src/data/theme.tsx">
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
+import { ThemeContext, type ThemeContextValue } from './themeContext'
+⋮----
+function loadManualOverride(): boolean | null
+⋮----
+// Ignore storage errors
+⋮----
+function saveManualOverride(val: boolean | null): void
+⋮----
+// Ignore storage errors
+⋮----
+function checkAutoNeonWindow(nowMs: number): boolean
+⋮----
+export function ThemeProvider({ children }: { children: ReactNode })
+</file>
+
+<file path="src/data/themeContext.ts">
+import { createContext, useContext } from 'react'
+⋮----
+export interface ThemeContextValue {
+  isNeonNight: boolean
+  isAutoNeonNight: boolean
+  manualNeonNight: boolean | null
+  toggleNeonNight: () => void
+  resetAutoNeonNight: () => void
+}
+⋮----
+export function useNeonNight(): ThemeContextValue
+</file>
+
+<file path="src/lib/image.ts">
+export interface ProcessedImage {
+  displayBlob: Blob
+  thumbBlob: Blob
+  width: number
+  height: number
+  originalBytes: number
+  displayBytes: number
+  thumbBytes: number
+  mimeType: 'image/webp' | 'image/jpeg'
+  summaryLabel: string
+}
+⋮----
+export function formatBytes(bytes: number): string
+⋮----
+async function decodeBitmap(file: File): Promise<ImageBitmap>
+⋮----
+function fitDimensions(
+  srcW: number,
+  srcH: number,
+  maxEdge: number,
+): { width: number; height: number }
+⋮----
+function canvasToBlob(
+  canvas: HTMLCanvasElement,
+  mime: 'image/webp' | 'image/jpeg',
+  quality: number,
+): Promise<Blob | null>
+⋮----
+async function encodeCanvas(
+  bitmap: ImageBitmap,
+  targetW: number,
+  targetH: number,
+  quality: number,
+): Promise<{ blob: Blob; mimeType: 'image/webp' | 'image/jpeg' }>
+⋮----
+// Drawing pixel data onto a fresh canvas strips all EXIF/GPS metadata
+⋮----
+export async function processImageFile(file: File): Promise<ProcessedImage>
+</file>
+
+<file path="src/lib/perf.ts">
+import { useReducedMotion } from 'framer-motion'
+⋮----
+export function isLowHardwareDevice(): boolean
+⋮----
+export function usePerfBudget(): {
+  reduceMotion: boolean
+  lowHardware: boolean
+  isConstrained: boolean
+}
+</file>
+
+<file path="src/screens/MomentsScreen.tsx">
+import { AnimatePresence, motion, type PanInfo } from 'framer-motion'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Maximize2,
+  Minimize2,
+  Plus,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { UploadSheet } from '../components/UploadSheet'
+import {
+  TRIP_DATA,
+  tripRepo,
+  useSession,
+  type Guest,
+  type OfficialImage,
+  type Photo,
+} from '../data'
+import { usePerfBudget } from '../lib/perf'
+⋮----
+type WallItem =
+  | { kind: 'photo'; id: string; photo: Photo }
+  | { kind: 'official'; id: string; official: OfficialImage }
+⋮----
+function formatPhotoTime(iso: string): string
+⋮----
+const toggleZoom = () =>
+⋮----
+const handleDragEnd = (
+    _e: MouseEvent | TouchEvent | PointerEvent,
+    info: PanInfo,
+  ) =>
+⋮----
+{/* Full display resolution loaded in viewer */}
+⋮----
+onClick=
+⋮----
+const handleOpenUpload = () =>
+⋮----
+const handleUploaded = (added: Photo[]) =>
+⋮----
+const handleDeletePhoto = (photoId: string) =>
+⋮----
+{/* Shimmer skeleton state */}
+⋮----
+{/* Floating neon "+" upload button */}
+</file>
+
+<file path=".gitignore">
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+</file>
+
+<file path="eslint.config.js">
+
+</file>
+
+<file path="GEMINI.md">
+PROJECT: private bachelor-weekend web app, mobile-first PWA for ~10 friends, Android + iOS. Used for ~20 days then deleted.
+STACK: React + TypeScript + Vite + Tailwind + Framer Motion + react-router (HashRouter) + lucide-react. Supabase comes in later phases. No real payments, no AI calls, no extra dependencies without a note in NOTES.md.
+DATA LAYER: all data goes through src/data/repo.ts (an interface) with a mock implementation. Types in src/data/types.ts: Guest, Charge, Poll, PollOption, Vote, Photo, ScheduleItem. Static trip content in src/data/trip.ts, photos in public/media. Swapping mock for Supabase later must not touch screens.
+DESIGN SYSTEM "Midnight Mountain Neon":
+ colors: bg #0B1026, bg2 #121A3D, ivory text #F4F1EA, muted #A9B0C8, magenta #FF2E93, cyan #22D3EE (accents only), teal #14B8A6, coral #FF7A59, gold #D4AF37 (hairlines at ~35% alpha).
+ type: Playfair Display (display, italic for names, lining+tabular numerals) + Inter (UI, 11px tracked-caps labels). Google Fonts with system fallbacks.
+ surfaces: glass cards (rgba white 6%, 1px gold hairline, radius 24, soft inner glow), subtle SVG-noise grain at ~6%, at most 3 blurred layers per screen.
+ motion: spring {stiffness 260, damping 28}; durations 0.35-0.6s; animate only transform/opacity; honor prefers-reduced-motion.
+ premium and classy, never gaudy; neon is a seasoning.
+MOBILE: design at 390px. env(safe-area-inset-*) on nav; 100dvh not 100vh; -webkit-backdrop-filter; inputs >=16px; videos muted playsInline with a poster; touch targets >=44px.
+PROCESS: use Context7 for library APIs, never guess. After each task run npm run build and npm run lint (max 3 fix rounds, leftovers in NOTES.md). If a browser tool exists, load each screen at 390px and fix console errors/layout breaks; otherwise say what to eyeball. Keep PROGRESS.md updated. Commit only if git is available. Never commit or expose secrets. Add <meta name="robots" content="noindex">.
+</file>
+
+<file path="README.md">
+# React + TypeScript + Vite
+
+This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+
+Currently, two official plugins are available:
+
+- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
+- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+
+## React Compiler
+
+The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+
+## Expanding the ESLint configuration
+
+If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+
+```js
+export default defineConfig([
+  globalIgnores(['dist']),
+  {
+    files: ['**/*.{ts,tsx}'],
+    extends: [
+      // Other configs...
+
+      // Remove tseslint.configs.recommended and replace with this
+      tseslint.configs.recommendedTypeChecked,
+      // Alternatively, use this for stricter rules
+      tseslint.configs.strictTypeChecked,
+      // Optionally, add this for stylistic rules
+      tseslint.configs.stylisticTypeChecked,
+
+      // Other configs...
+    ],
+    languageOptions: {
+      parserOptions: {
+        project: ['./tsconfig.node.json', './tsconfig.app.json'],
+        tsconfigRootDir: import.meta.dirname,
+      },
+      // other options...
+    },
+  },
+])
+
+```
+
+You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+
+```js
+// eslint.config.js
+import reactX from 'eslint-plugin-react-x'
+import reactDom from 'eslint-plugin-react-dom'
+
+export default defineConfig([
+  globalIgnores(['dist']),
+  {
+    files: ['**/*.{ts,tsx}'],
+    extends: [
+      // Other configs...
+      // Enable lint rules for React
+      reactX.configs['recommended-typescript'],
+      // Enable lint rules for React DOM
+      reactDom.configs.recommended,
+    ],
+    languageOptions: {
+      parserOptions: {
+        project: ['./tsconfig.node.json', './tsconfig.app.json'],
+        tsconfigRootDir: import.meta.dirname,
+      },
+      // other options...
+    },
+  },
+])
+
+```
+</file>
+
+<file path="tsconfig.app.json">
+{
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
+    "target": "es2023",
+    "lib": ["ES2023", "DOM"],
+    "module": "esnext",
+    "types": ["vite/client"],
+    "allowArbitraryExtensions": true,
+    "skipLibCheck": true,
+
+    /* Bundler mode */
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "jsx": "react-jsx",
+
+    /* Linting */
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src"]
+}
+</file>
+
+<file path="tsconfig.json">
+{
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.node.json" }
+  ]
+}
+</file>
+
+<file path="tsconfig.node.json">
+{
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
+    "target": "es2023",
+    "lib": ["ES2023"],
+    "types": ["node"],
+    "skipLibCheck": true,
+
+    /* Bundler mode */
+    "module": "nodenext",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+
+    /* Linting */
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["vite.config.ts"]
+}
+</file>
+
+<file path="vite.config.ts">
+import tailwindcss from '@tailwindcss/vite'
+import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite'
+⋮----
+// https://vite.dev/config/
+⋮----
+// Remove this `apply` property to enable devtools for build as well
+</file>
+
+<file path="src/components/CountdownTile.tsx">
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { memo, useEffect, useState } from 'react'
+import { TRIP_DATA } from '../data'
+⋮----
+type CountdownPhase =
+  | 'before'
+  | 'on_the_road'
+  | 'at_the_villa'
+  | 'heading_home'
+  | 'after'
+⋮----
+interface CountdownSnapshot {
+  phase: CountdownPhase
+  days: number
+  hours: number
+  minutes: number
+  seconds: number
+  currentDay: number
+}
+⋮----
+function computeSnapshot(nowMs: number): CountdownSnapshot
+</file>
+
+<file path="src/components/CrewTile.tsx">
+import { ArrowUpRight } from 'lucide-react'
+import type { AccentToken, Guest } from '../data'
+⋮----
+interface CrewTileProps {
+  guests: Guest[]
+  onOpenCrewSheet: () => void
+}
+</file>
+
+<file path="src/components/DevSessionBar.tsx">
+import { Sparkles, UserCheck, UserX } from 'lucide-react'
+import { useSession } from '../data'
+⋮----
+interface DevSessionBarProps {
+  onReplayPoster: () => void
+}
+⋮----
+export function DevSessionBar({ onReplayPoster }: DevSessionBarProps)
+</file>
+
+<file path="src/components/LoginSheet.tsx">
+import {
+  AnimatePresence,
+  motion,
+  useReducedMotion,
+  type PanInfo,
+} from 'framer-motion'
+import { Check, KeyRound, Sparkles, X } from 'lucide-react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type KeyboardEvent,
+} from 'react'
+import { useSession, type Guest } from '../data'
+⋮----
+function codeToCells(code: string): string[]
+⋮----
+const handleCellChange = (index: number, rawValue: string) =>
+⋮----
+const handleKeyDown = (index: number, e: KeyboardEvent<HTMLInputElement>) =>
+⋮----
+const handlePaste = (index: number, e: ClipboardEvent<HTMLInputElement>) =>
+⋮----
+const handleDragEnd = (
+    _e: MouseEvent | TouchEvent | PointerEvent,
+    info: PanInfo,
+  ) =>
+⋮----
+{/* Scrim */}
+⋮----
+{/* Bottom sheet */}
+⋮----
+{/* Drag handle */}
+⋮----
+{/* 8-box code input */}
+⋮----
+onKeyDown={(e) =>
+onPaste={(e) =>
+onFocus={(e) =>
+⋮----
+{/* Confetti burst */}
+</file>
+
+<file path="src/components/NextUpTile.tsx">
+import {
+  AnimatePresence,
+  motion,
+  useReducedMotion,
+  type PanInfo,
+} from 'framer-motion'
+import { ChevronLeft, ChevronRight, Clock3, MapPin } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import type { ScheduleItem } from '../data'
+⋮----
+interface NextUpTileProps {
+  items: ScheduleItem[]
+}
+⋮----
+function formatRelativeChip(startIso: string, endIso: string | undefined, nowMs: number): string
+⋮----
+function formatEventTime(startIso: string): string
+⋮----
+const handleDragEnd = (
+    _e: MouseEvent | TouchEvent | PointerEvent,
+    info: PanInfo,
+  ) =>
+⋮----
+onClick=
+⋮----
+{/* Swipe indicator dots */}
+</file>
+
+<file path="src/components/Poster.tsx">
+import {
+  motion,
+  useScroll,
+  useTransform,
+  type PanInfo,
+} from 'framer-motion'
+import { ChevronUp } from 'lucide-react'
+import { useId, useMemo, useRef } from 'react'
+import { TRIP_DATA, formatPosterDates } from '../data'
+import { usePerfBudget } from '../lib/perf'
+⋮----
+interface PosterProps {
+  variant: 'intro' | 'hero'
+  onEnter?: () => void
+}
+⋮----
+/** Deterministic PRNG (Mulberry32) for seeded star field & mountain ridges */
+function createSeededRng(seed: number): () => number
+⋮----
+interface Star {
+  x: number
+  y: number
+  r: number
+  dur: string
+  delay: string
+  baseOpacity: number
+}
+⋮----
+function generateStars(count: number): Star[]
+⋮----
+interface RidgePaths {
+  fillPath: string
+  rimPath: string
+}
+⋮----
+function generateMountainRidge(
+  seed: number,
+  baseY: number,
+  amplitude: number,
+  height: number,
+  width = 430,
+  xOffset = -20,
+): RidgePaths
+⋮----
+// Parallax ridge drift (disabled when reduced-motion or hardwareConcurrency <= 4)
+⋮----
+const handleDragEnd = (
+    _event: MouseEvent | TouchEvent | PointerEvent,
+    info: PanInfo,
+  ) =>
+⋮----
+{/* Rare shooting star (max one per 14s, transform + opacity only) */}
+⋮----
+{/* Pure SVG atmospheric sky, crescent moon, stars & 4 layered mountain ridges */}
+⋮----
+{/* Seeded twinkling stars */}
+⋮----
+{/* Thin crescent moon + soft atmospheric halo */}
+⋮----
+{/* Layer 1: Far ridge (magenta rim) + haze */}
+⋮----
+{/* Layer 2: Mid-far ridge (magenta rim) + haze */}
+⋮----
+{/* Layer 3: Mid-near ridge (cyan rim) + haze */}
+⋮----
+{/* Layer 4: Foreground ridge (cyan rim) */}
+⋮----
+{/* Vignette */}
+⋮----
+{/* 1px gold hairline frame inset 16px with corner ticks */}
+⋮----
+{/* Poster Content */}
+⋮----
+{/* Centerpiece Typography */}
+⋮----
+{/* Gold-foil shimmer every ~8s (transform + opacity only) */}
+⋮----
+{/* Slow light sweep across neon sign (transform + opacity only) */}
+⋮----
+{/* Footer */}
+⋮----
+e.stopPropagation()
+onEnter?.()
+</file>
+
+<file path="src/components/StaySheet.tsx">
+import {
+  AnimatePresence,
+  motion,
+  useReducedMotion,
+  type PanInfo,
+} from 'framer-motion'
+import { CalendarPlus, ExternalLink, MapPin, Phone, X } from 'lucide-react'
+import { useState } from 'react'
+import {
+  HOW_TO_REACH_STEPS,
+  TRIP_DATA,
+  buildTripIcsContent,
+  isPlaceholder,
+} from '../data'
+⋮----
+interface StaySheetProps {
+  open: boolean
+  onClose: () => void
+}
+⋮----
+const handleDragEnd = (
+    _e: MouseEvent | TouchEvent | PointerEvent,
+    info: PanInfo,
+  ) =>
+⋮----
+const handleMapsClick = () =>
+⋮----
+const handleCallHost = () =>
+⋮----
+const handleDownloadIcs = () =>
+⋮----
+{/* Scrim */}
+⋮----
+{/* Draggable bottom sheet */}
+⋮----
+{/* Drag handle */}
+⋮----
+{/* Action buttons */}
+⋮----
+{/* 3-step How to reach stepper */}
+</file>
+
+<file path="src/components/TabBar.tsx">
+import { motion } from 'framer-motion'
+import { Camera, Compass, Home, Wallet } from 'lucide-react'
+import { NavLink, useLocation } from 'react-router'
+</file>
+
+<file path="src/data/mockRepo.ts">
+import { processImageFile } from '../lib/image'
+import {
+  getAllStoredPhotos,
+  getStoredPhotoById,
+  putStoredPhoto,
+  removeStoredPhoto,
+  type StoredPhotoRecord,
+} from './photoStore'
+import type { TripRepo, UploadPhotoInput } from './repo'
+import {
+  INITIAL_CREW,
+  INITIAL_POLLS,
+  OFFICIAL_IMAGES,
+  SCHEDULE_ITEMS,
+  buildInitialCharges,
+} from './trip'
+import type {
+  Charge,
+  ChargeStatus,
+  Guest,
+  OfficialImage,
+  Photo,
+  Poll,
+  RsvpStatus,
+  ScheduleItem,
+  Vote,
+} from './types'
+⋮----
+function loadJsonMap<T>(key: string): Record<string, T>
+⋮----
+// Ignore storage access failures in private/restricted browsers
+⋮----
+function saveJsonMap<T>(key: string, data: Record<string, T>): void
+⋮----
+// Ignore storage access failures
+⋮----
+class MockTripRepo implements TripRepo
+⋮----
+constructor()
+⋮----
+private toPhotoDto(record: StoredPhotoRecord): Photo
+⋮----
+async getGuests(): Promise<Guest[]>
+⋮----
+async loginWithCode(code: string): Promise<Guest | null>
+⋮----
+async updateGuestRsvp(guestId: string, rsvp: RsvpStatus): Promise<Guest[]>
+⋮----
+async getSchedule(): Promise<ScheduleItem[]>
+⋮----
+async getOfficialImages(): Promise<OfficialImage[]>
+⋮----
+async getCharges(guestId: string): Promise<Charge[]>
+⋮----
+async markChargePaid(chargeId: string): Promise<Charge[]>
+⋮----
+async getPolls(): Promise<Poll[]>
+⋮----
+async castVote(
+    pollId: string,
+    optionId: string,
+    guestId: string,
+  ): Promise<Poll[]>
+⋮----
+async listPhotos(): Promise<Photo[]>
+⋮----
+async uploadPhoto(input: UploadPhotoInput): Promise<Photo>
+⋮----
+async deletePhoto(photoId: string, guestId: string): Promise<void>
+</file>
+
+<file path="src/data/repo.ts">
+import type { ProcessedImage } from '../lib/image'
+import type {
+  Charge,
+  Guest,
+  OfficialImage,
+  Photo,
+  Poll,
+  RsvpStatus,
+  ScheduleItem,
+} from './types'
+⋮----
+export interface UploadPhotoInput {
+  guestId: string
+  file: File
+  caption?: string
+  processed?: ProcessedImage
+}
+⋮----
+export interface TripRepo {
+  getGuests(): Promise<Guest[]>
+  loginWithCode(code: string): Promise<Guest | null>
+  updateGuestRsvp(guestId: string, rsvp: RsvpStatus): Promise<Guest[]>
+  getSchedule(): Promise<ScheduleItem[]>
+  getOfficialImages(): Promise<OfficialImage[]>
+  getCharges(guestId: string): Promise<Charge[]>
+  markChargePaid(chargeId: string): Promise<Charge[]>
+  getPolls(): Promise<Poll[]>
+  castVote(pollId: string, optionId: string, guestId: string): Promise<Poll[]>
+  listPhotos(): Promise<Photo[]>
+  uploadPhoto(input: UploadPhotoInput): Promise<Photo>
+  deletePhoto(photoId: string, guestId: string): Promise<void>
+}
+⋮----
+getGuests(): Promise<Guest[]>
+loginWithCode(code: string): Promise<Guest | null>
+updateGuestRsvp(guestId: string, rsvp: RsvpStatus): Promise<Guest[]>
+getSchedule(): Promise<ScheduleItem[]>
+getOfficialImages(): Promise<OfficialImage[]>
+getCharges(guestId: string): Promise<Charge[]>
+markChargePaid(chargeId: string): Promise<Charge[]>
+getPolls(): Promise<Poll[]>
+castVote(pollId: string, optionId: string, guestId: string): Promise<Poll[]>
+listPhotos(): Promise<Photo[]>
+uploadPhoto(input: UploadPhotoInput): Promise<Photo>
+deletePhoto(photoId: string, guestId: string): Promise<void>
+</file>
+
+<file path="src/data/session.tsx">
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import { tripRepo } from './mockRepo'
+import { SessionContext, type SessionContextValue } from './sessionContext'
+import type { Guest } from './types'
+⋮----
+function readUrlCodeParam(): string
+⋮----
+// Ignore URL parsing errors
+⋮----
+function loadStoredGuestId(): string | null
+⋮----
+function saveStoredGuestId(guestId: string | null): void
+⋮----
+// Ignore storage access errors
+⋮----
+export function SessionProvider({ children }: { children: ReactNode })
+</file>
+
+<file path="src/data/sessionContext.ts">
+import { createContext, useContext } from 'react'
+import type { Guest } from './types'
+⋮----
+export interface SessionContextValue {
+  currentGuest: Guest | null
+  isLoggedIn: boolean
+  activeGuestId: string | null
+  isLoginSheetOpen: boolean
+  prefillCode: string
+  toggleDevSession: () => void
+  loginWithCode: (code: string) => Promise<Guest | null>
+  logout: () => void
+  openLoginSheet: (onSuccess?: (guest: Guest) => void) => void
+  closeLoginSheet: () => void
+  consumePendingLoginCallback: (guest: Guest) => void
+}
+⋮----
+export function useSession(): SessionContextValue
+</file>
+
+<file path="src/data/trip.ts">
+import type {
+  Charge,
+  Guest,
+  OfficialImage,
+  Poll,
+  ScheduleItem,
+  TripStaticData,
+} from './types'
+⋮----
+/**
+ * Static trip configuration for Monty's Bachelor Weekend.
+ * Bracketed fields remain intentional placeholders until filled in.
+ */
+⋮----
+arriveIso: '2026-12-11T18:00:00+05:30', // ESTIMATE
+leaveIso: '2026-12-13T09:30:00+05:30', // ESTIMATE
+homeIso: '2026-12-13T18:00:00+05:30', // ESTIMATE
+⋮----
+/** Allowed invite code alphabet (excludes I, L, O, 0, 1 for readability) */
+⋮----
+export function isPlaceholder(value: string): boolean
+⋮----
+export function formatPosterDates(
+  startIso = TRIP_DATA.departIso,
+  endIso = TRIP_DATA.homeIso,
+): string
+⋮----
+export function formatStayDates(
+  startIso = TRIP_DATA.departIso,
+  endIso = TRIP_DATA.homeIso,
+): string
+⋮----
+export function formatShortDate(iso: string): string
+⋮----
+// Day 1 — Fri 11 Dec
+⋮----
+startIso: '2026-12-11T18:00:00+05:30', // ESTIMATE
+⋮----
+// Day 2 — Sat 12 Dec
+⋮----
+// Day 3 — Sun 13 Dec
+⋮----
+startIso: '2026-12-13T09:30:00+05:30', // ESTIMATE
+⋮----
+startIso: '2026-12-13T18:00:00+05:30', // ESTIMATE
+⋮----
+export function buildInitialCharges(): Charge[]
+⋮----
+function toIcsTimestamp(iso: string): string
+⋮----
+export function buildTripIcsContent(): string
+</file>
+
+<file path="src/data/types.ts">
+export type RsvpStatus = 'in' | 'out' | 'pending'
+⋮----
+export type AccentToken = 'magenta' | 'cyan' | 'teal' | 'coral' | 'gold'
+⋮----
+export type ChargeStatus = 'unpaid' | 'marked_paid' | 'confirmed'
+⋮----
+export type ScheduleIcon =
+  | 'wine'
+  | 'flame'
+  | 'mountain'
+  | 'sparkles'
+  | 'coffee'
+  | 'car'
+  | 'compass'
+  | 'utensils'
+  | 'footprints'
+  | 'dice'
+  | 'sunset'
+  | 'shopping'
+⋮----
+export interface Guest {
+  id: string
+  name: string
+  nickname: string
+  tagline: string
+  inviteCode: string
+  initials: string
+  role: 'groom' | 'organiser' | 'crew'
+  rsvp: RsvpStatus
+  accent: AccentToken
+}
+⋮----
+export interface ScheduleItem {
+  id: string
+  day: 1 | 2 | 3
+  title: string
+  subtitle: string
+  startIso: string
+  endIso?: string
+  location: string
+  dressCode?: string
+  accent: AccentToken
+  highlight?: boolean
+  icon?: ScheduleIcon
+}
+⋮----
+export interface Photo {
+  id: string
+  guestId: string
+  url: string
+  thumbUrl: string
+  width: number
+  height: number
+  caption: string
+  createdAt: string
+}
+⋮----
+export interface OfficialImage {
+  id: string
+  title: string
+  caption: string
+  dayLabel: string
+  takenBy: string
+  gradient: string
+  aspectRatio: 'portrait' | 'square' | 'landscape' | 'tall'
+  url?: string
+}
+⋮----
+export interface Charge {
+  id: string
+  guestId: string
+  title: string
+  amount: number
+  currency: 'INR'
+  dueDate: string
+  status: ChargeStatus
+}
+⋮----
+export interface PollOption {
+  id: string
+  label: string
+}
+⋮----
+export interface Vote {
+  pollId: string
+  optionId: string
+  guestId: string
+}
+⋮----
+export interface Poll {
+  id: string
+  question: string
+  closesAtIso: string
+  options: PollOption[]
+  votes: Vote[]
+}
+⋮----
+export interface TripStaticData {
+  groom: string
+  title: string
+  villaName: string
+  place: string
+  meetingPoint: string
+  departIso: string
+  arriveIso: string
+  leaveIso: string
+  homeIso: string
+  rsvpDeadlineIso: string
+  mapsUrl: string
+  listingUrl: string
+  address: string
+  hostPhone: string
+  organiserPhone: string
+  upiId: string
+  crewPlaceholder: string
+  crewCount: number
+}
+</file>
+
+<file path="src/screens/HomeScreen.tsx">
+import { motion } from 'framer-motion'
+import { ArrowUpRight, Check, MapPin, X } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
+import { CountdownTile } from '../components/CountdownTile'
+import { CrewSheet } from '../components/CrewSheet'
+import { CrewTile } from '../components/CrewTile'
+import { NextUpTile } from '../components/NextUpTile'
+import { Poster } from '../components/Poster'
+import { StaySheet } from '../components/StaySheet'
+import {
+  TRIP_DATA,
+  formatShortDate,
+  formatStayDates,
+  tripRepo,
+  useSession,
+  type Guest,
+  type OfficialImage,
+  type Photo,
+  type RsvpStatus,
+  type ScheduleItem,
+} from '../data'
+import { usePerfBudget } from '../lib/perf'
+⋮----
+const handleRsvp = (status: 'in' | 'out') =>
+⋮----
+{/* Shorter Hero Poster */}
+⋮----
+{/* Playful classy tagline */}
+⋮----
+{/* 2-Column Bento Grid (consistent 8px spacing: gap-4 = 16px) */}
+⋮----
+{/* 1. Countdown (full width) */}
+⋮----
+{/* 2. Stay tile (1 col) */}
+⋮----
+{/* 3. RSVP tile (1 col) */}
+⋮----
+{/* 4. Next up (full width) */}
+⋮----
+{/* 5. Moments (latest uploads + official highlights) */}
+⋮----
+{/* 6. Crew (full width — opens full-screen Meet the crew sheet) */}
+</file>
+
+<file path="src/screens/PayScreen.tsx">
+import { motion, useReducedMotion } from 'framer-motion'
+import { Check, CheckCircle2, Clock3, Copy, Lock, ShieldCheck } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  TRIP_DATA,
+  formatShortDate,
+  isPlaceholder,
+  tripRepo,
+  useSession,
+  type Charge,
+  type ChargeStatus,
+} from '../data'
+⋮----
+function formatInr(amount: number): string
+⋮----
+function ProgressRing({ paid, total }: { paid: number; total: number })
+⋮----
+export function PayScreen()
+⋮----
+const handleCopyUpi = async () =>
+⋮----
+const handleMarkPaid = (chargeId: string) =>
+⋮----
+Paid / marked:
+
+⋮----
+onClick={() =>
+</file>
+
+<file path="src/screens/PlanScreen.tsx">
+import {
+  AnimatePresence,
+  motion,
+  useReducedMotion,
+  type PanInfo,
+} from 'framer-motion'
+import {
+  Car,
+  Check,
+  Clock3,
+  Coffee,
+  Compass,
+  Dices,
+  Flame,
+  Footprints,
+  MapPin,
+  Mountain,
+  ShoppingBag,
+  Sparkles,
+  Sunset,
+  Utensils,
+  Wine,
+} from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  TRIP_DATA,
+  formatShortDate,
+  tripRepo,
+  useNeonNight,
+  useSession,
+  type Poll,
+  type ScheduleIcon,
+  type ScheduleItem,
+} from '../data'
+⋮----
+type PlanTab = 'schedule' | 'polls'
+type TripDay = 1 | 2 | 3
+⋮----
+function formatTime(iso: string): string
+⋮----
+function formatClosesIn(closesAtIso: string, nowMs: number): {
+  label: string
+  closed: boolean
+}
+⋮----
+function isDay2Night(item: ScheduleItem): boolean
+⋮----
+const selectDay = (nextDay: TripDay) =>
+⋮----
+const handleScheduleSwipe = (
+    _e: MouseEvent | TouchEvent | PointerEvent,
+    info: PanInfo,
+  ) =>
+⋮----
+const handleVote = (poll: Poll, optionId: string) =>
+⋮----
+{/* Segmented Control: Schedule | Polls */}
+⋮----
+{/* Day 1 / 2 / 3 Chips */}
+⋮----
+{/* Horizontal swipe container for timeline */}
+</file>
+
+<file path="src/App.tsx">
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
+import { useEffect, useState } from 'react'
+import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router'
+import { DevSessionBar } from './components/DevSessionBar'
+import { LoginSheet } from './components/LoginSheet'
+import { Poster } from './components/Poster'
+import { TabBar } from './components/TabBar'
+import { SessionProvider, ThemeProvider, useNeonNight, useSession } from './data'
+import { usePerfBudget } from './lib/perf'
+import { HomeScreen } from './screens/HomeScreen'
+import { MomentsScreen } from './screens/MomentsScreen'
+import { PayScreen } from './screens/PayScreen'
+import { PlanScreen } from './screens/PlanScreen'
+⋮----
+function shouldShowIntro(): boolean
+⋮----
+function markIntroSeen(): void
+⋮----
+// Ignore storage errors in restricted environments
+⋮----
+const handleEnter = () =>
+⋮----
+{/* Subtle 6% SVG-noise grain overlay */}
+⋮----
+{/* Ambient Neon Night tint when active */}
+⋮----
+{/* Dev-only session & intro replay bar (tree-shaken in production builds) */}
+⋮----
+{/* Floating glass pill navigation */}
+⋮----
+{/* Shared 8-box invite code sheet */}
+⋮----
+{/* First-visit full-bleed poster intro (once per 12h per device) */}
+</file>
+
+<file path="src/index.css">
+@import "tailwindcss";
+⋮----
+@theme {
+⋮----
+@layer base {
+⋮----
+html,
+⋮----
+input,
+⋮----
+button,
+⋮----
+.tabular-lining {
+⋮----
+.caps-label {
+⋮----
+.glass-card {
+⋮----
+[data-theme="neon-night"] .glass-card {
+⋮----
+.glass-pill {
+⋮----
+[data-theme="neon-night"] .glass-pill {
+⋮----
+.low-end-mode .glass-pill {
+⋮----
+.grain-overlay {
+⋮----
+.no-scrollbar {
+.no-scrollbar::-webkit-scrollbar {
+⋮----
+/* Neon tube sign typography */
+.neon-sign {
+⋮----
+.neon-sign-static {
+⋮----
+.countdown-digit-glow {
+⋮----
+/* Shimmer skeletons (transform + opacity) */
+.shimmer-skeleton {
+⋮----
+.shimmer-skeleton::after {
+⋮----
+@keyframes shimmer-slide {
+⋮----
+@keyframes polaroid-develop {
+⋮----
+@keyframes neon-flicker-once {
+⋮----
+@keyframes neon-pulse {
+⋮----
+@keyframes star-twinkle {
+⋮----
+.star-twinkle {
+⋮----
+@keyframes neon-sweep {
+⋮----
+.neon-sweep-bar {
+⋮----
+@keyframes gold-shimmer {
+⋮----
+.gold-shimmer-bar {
+⋮----
+@keyframes shooting-star {
+⋮----
+.shooting-star-streak {
+⋮----
+@keyframes aurora-drift {
+⋮----
+.aurora-layer {
+⋮----
+@media (prefers-reduced-motion: reduce) {
+⋮----
+.neon-sign,
+.neon-sign {
+.star-twinkle {
+.neon-sweep-bar,
+⋮----
+.low-end-mode .neon-sign,
+⋮----
+.low-end-mode .neon-sweep-bar,
+</file>
+
+<file path="src/main.tsx">
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import App from './App.tsx'
+</file>
+
+<file path="index.html">
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="robots" content="noindex" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0B1026" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Monty's Bachelor Weekend</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+</file>
+
+<file path="NOTES.md">
+# Design Decisions, Defaults & Assumptions
+
+## Real Trip Configuration & Estimated Times (`src/data/trip.ts`)
+- **Trip identity**: Groom `Monty`, title `"Monty's Bachelor Weekend"`, villa `The Lake Hideout`, location `Bhimtal, Uttarakhand`, meeting point `"Monty's den"`, Google Maps search link `https://www.google.com/maps/search/?api=1&query=The+Lake+Hideout+Bhimtal+Uttarakhand`.
+- **Estimated & assumed timestamps**:
+  - `departIso`: `2026-12-11T10:00:00+05:30` (explicit convoy departure / countdown target).
+  - `arriveIso`: `2026-12-11T18:00:00+05:30` (**ESTIMATE** — ~7.5h drive with lunch + Haldwani/Kathgodam supplies stop).
+  - `leaveIso`: `2026-12-13T09:30:00+05:30` (**ESTIMATE** — after 08:00 breakfast and pack/checkout).
+  - `homeIso`: `2026-12-13T18:00:00+05:30` (**ESTIMATE** — evening return).
+  - `rsvpDeadlineIso`: `2026-12-06T23:59:00+05:30` (assumed 5 days before departure).
+  - Explicit ISO schedule items across Fri 11–Sun 13 Dec (`13:30` lunch, `16:15` Haldwani/Kathgodam supplies, `18:00` villa arrival, Day 2 `21:30` **NEON NIGHT**, Day 3 `09:30` departure, `18:00` home) are easy to edit in `SCHEDULE_ITEMS`.
+- **Bracketed placeholders kept**: `listingUrl: '[LISTING URL]'`, `address: '[ADDRESS]'`, `hostPhone: '[PHONE]'`, `organiserPhone: '[PHONE]'`, `upiId: '[UPI ID]'`, and crew names `[NAME 2]`..`[NAME 9]`.
+
+## Moments Uploads & Image Pipeline (`src/lib/image.ts`, `src/data/photoStore.ts`)
+- **Client-side compression**: `processImageFile()` validates `image/*` and `<= 25 MB`, decodes via `createImageBitmap(..., { imageOrientation: 'from-image' })`, draws onto fresh `<canvas>` elements (stripping EXIF/GPS metadata), and encodes `display` (`<= 1600px` long edge, WebP `q0.78`) + `thumb` (`<= 480px` long edge, WebP `q0.7`), checking `blob.type === 'image/webp'` and falling back to `image/jpeg` on unsupported browsers (e.g., older iOS).
+- **IndexedDB persistence**: `photoStore.ts` persists `{ displayBlob, thumbBlob, metadata }` in IndexedDB (`bachparty-moments-db`, `try/catch`) with an automatic in-memory `Map` fallback; `MockTripRepo` enforces a **30 photos per guest** cap and owner-only `deletePhoto()`.
+- **Official curated images (`public/media/official/`)**: Never recompressed by the client pipeline; documented in `public/media/official/README.md` (`1600x1000`, WebP/JPEG `q85`). Gradient art placeholders remain active until real images are added.
+
+## Polish, Performance & Production Cleanup
+- **Intro cadence**: Intro poster displays once per device every **12 hours** (`bachparty.intro.lastSeenAt.v1` in `localStorage`, `try/catch`).
+- **Auto Neon Night theme**: Automatically activates from `2026-12-12T20:00:00+05:30` to `2026-12-13T04:00:00+05:30`, with a manual `"Neon Night"` toggle in `PlanScreen`.
+- **Low-end & reduced-motion guard (`src/lib/perf.ts`)**: When `prefers-reduced-motion` is enabled or `navigator.hardwareConcurrency <= 4`, star count drops (`58` -> `24`), parallax/shimmer/sweeps/shooting-star/aurora animations stop, and `.low-end-mode` removes extra `backdrop-filter` blur.
+- **AA contrast**: `--color-muted` bumped to `#B8C0D8` for >6:1 contrast against `#0B1026`/`#121A3D`.
+- **DEV-only tree-shaking**: `DevSessionBar` and mock code helper hints are strictly gated behind `import.meta.env.DEV` so Vite strips them from `dist/`.
+- **Added dependencies**: `@fontsource/playfair-display`, `@fontsource/inter` (self-hosted offline fonts), plus stack packages `tailwindcss`, `@tailwindcss/vite`, `framer-motion`, `react-router`, `lucide-react`.
+</file>
+
+<file path="package.json">
+{
+  "name": "bachparty",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "eslint .",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource/inter": "^5.3.0",
+    "@fontsource/playfair-display": "^5.3.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "framer-motion": "^14.14.0",
+    "lucide-react": "^1.86.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.3",
+    "tailwindcss": "^4.3.5"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/devtools": "^0.8.3",
+    "@vitejs/devtools-rolldown": "^0.8.3",
+    "@vitejs/devtools-vite": "^0.8.3",
+    "@vitejs/plugin-react": "^6.3.0",
+    "eslint": "^10.15.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.14.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.73.0",
+    "vite": "^8.4.0"
+  }
+}
+</file>
+
+<file path="PROGRESS.md">
+# Progress
+
+## Phase 1 & 2 — Foundation, Poster, Home, Plan, Moments, Pay & Login (Complete)
+- [x] Single data entrypoint `src/data/index.ts`, real Bhimtal trip data (`trip.ts`), mock repo (`mockRepo.ts`), and `localStorage`-persisted guest session (`session.tsx`)
+- [x] `<Poster />`, `<CountdownTile />` (5 road-trip states), `<HomeScreen />`, `<CrewSheet />`, `<PlanScreen />`, `<PayScreen />`, `<LoginSheet />`, and self-hosted `@fontsource` fonts
+
+## Phase 3 — Moments Uploads & Premium Party Polish (Complete)
+- [x] `src/lib/image.ts`: `createImageBitmap` EXIF-aware decode, metadata strip, `1600px` display (`q0.78`) + `480px` thumb (`q0.7`), WebP with JPEG fallback (`blob.type` check), `25 MB` cap, `"X MB -> Y KB"` summary
+- [x] IndexedDB blob persistence (`src/data/photoStore.ts`) with in-memory fallback, 30 photos/guest cap, and owner-only `deletePhoto`
+- [x] Floating neon `"+"` button + Polaroid `UploadSheet` (up to 10 images, progress ring, `~1.2s` blur/sepia develop, shared-layout fly-in, first-upload confetti, login-gated)
+- [x] `MomentsScreen` shimmer skeletons, staggered wall reveal, `"N new photos"` pill, lazy `width`/`height` thumbs, display-res fullscreen viewer with uploader/time & delete, plus `public/media/official/README.md`
+- [x] Home Moments strip showing latest uploads + official highlights, tactile tile press, countdown digit glow, RSVP accept confetti, 8px spacing, AA muted contrast, `"The Final Weekend"` tagline
+- [x] Poster aurora drift, rare shooting star, neon light sweep, gold-foil shimmer (transform/opacity only); 12-hour `localStorage` intro gate; `ThemeProvider` auto Neon Night + Plan toggle; `hardwareConcurrency <= 4` & `prefers-reduced-motion` guard; DEV-only tree-shaking
+</file>
+
+</files>
