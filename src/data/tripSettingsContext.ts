@@ -18,3 +18,13 @@ export function useTripSettings(): TripStaticData {
   }
   return ctx.settings
 }
+
+export function useTripSettingsRefresh(): () => Promise<void> {
+  const ctx = useContext(TripSettingsContext)
+  if (!ctx) {
+    throw new Error(
+      'useTripSettingsRefresh must be used inside TripSettingsProvider',
+    )
+  }
+  return ctx.refreshSettings
+}

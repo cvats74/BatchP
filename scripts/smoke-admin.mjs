@@ -37,6 +37,9 @@ async function main() {
   const adminClient = makeClient()
   const anonClient = makeClient()
   let testChargeId = null
+  let testPollId = null
+  let originalTripSetting = null
+  let hadTripSetting = false
   let targetGuestId = null
 
   try {
@@ -139,6 +142,112 @@ async function main() {
       }
     }
 
+    // 5b. Upsert and restore site_settings ('trip') as admin
+    const { data: existingSetting, error: readSettingErr } = await adminClient
+      .from('site_settings')
+      .select('key, value')
+      .eq('key', 'trip')
+      .maybeSingle()
+
+    if (readSettingErr) {
+      fail('admin.site_settings.read', readSettingErr.message)
+    } else if (existingSetting) {
+      hadTripSetting = true
+      originalTripSetting = existingSetting.value
+      const patchedValue = {
+        ...(typeof existingSetting.value === 'object' &&
+        existingSetting.value !== null
+          ? existingSetting.value
+          : {}),
+        _smoke_check: true,
+      }
+      const { error: upsertErr } = await adminClient
+        .from('site_settings')
+        .upsert(
+          {
+            key: 'trip',
+            value: patchedValue,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'key' },
+        )
+
+      if (upsertErr) {
+        fail('admin.site_settings.upsert', upsertErr.message)
+      } else {
+        const { error: restoreErr } = await adminClient
+          .from('site_settings')
+          .upsert(
+            {
+              key: 'trip',
+              value: originalTripSetting,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'key' },
+          )
+        if (restoreErr) {
+          fail('admin.site_settings.restore', restoreErr.message)
+        } else {
+          hadTripSetting = false
+          pass('admin.site_settings.upsert + restore', "key='trip'")
+        }
+      }
+    } else {
+      const { error: upsertErr } = await adminClient
+        .from('site_settings')
+        .upsert(
+          {
+            key: '__smoke_trip__',
+            value: { ok: true },
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'key' },
+        )
+      if (upsertErr) {
+        fail('admin.site_settings.upsert', upsertErr.message)
+      } else {
+        await adminClient
+          .from('site_settings')
+          .delete()
+          .eq('key', '__smoke_trip__')
+        pass('admin.site_settings.upsert + restore', "key='__smoke_trip__'")
+      }
+    }
+
+    // 5c. Insert and delete a test poll as admin
+    const { data: pollRow, error: pollInsertErr } = await adminClient
+      .from('polls')
+      .insert({
+        question: '__smoke_admin_poll__',
+        is_open: true,
+      })
+      .select('id')
+      .single()
+
+    if (pollInsertErr || !pollRow?.id) {
+      fail('admin.polls.insert', pollInsertErr?.message ?? 'No poll returned')
+    } else {
+      testPollId = pollRow.id
+      const { error: optErr } = await adminClient.from('poll_options').insert([
+        { poll_id: testPollId, label: 'Option A', sort_order: 1 },
+        { poll_id: testPollId, label: 'Option B', sort_order: 2 },
+      ])
+      if (optErr) {
+        fail('admin.poll_options.insert', optErr.message)
+      } else {
+        const { error: pollDelErr } = await adminClient
+          .from('polls')
+          .delete()
+          .eq('id', testPollId)
+        if (pollDelErr) {
+          fail('admin.polls.delete', pollDelErr.message)
+        } else {
+          testPollId = null
+          pass('admin.polls.insert + delete', 'poll and options cleaned up')
+        }
+      }
+    }
+
     // 6. Confirm anonymous session CANNOT act as admin
     const { data: anonData, error: anonErr } =
       await anonClient.auth.signInAnonymously()
@@ -198,9 +307,64 @@ async function main() {
         )
       }
     }
+
+    const { error: anonSiteErr } = await anonClient
+      .from('site_settings')
+      .upsert(
+        {
+          key: '__smoke_anon_trip__',
+          value: { bad: true },
+        },
+        { onConflict: 'key' },
+      )
+    if (anonSiteErr) {
+      pass('anon.site_settings.write (blocked)', anonSiteErr.message)
+    } else {
+      await adminClient
+        .from('site_settings')
+        .delete()
+        .eq('key', '__smoke_anon_trip__')
+      fail(
+        'anon.site_settings.write (blocked)',
+        'Anonymous session unexpectedly wrote site_settings',
+      )
+    }
+
+    const { data: anonPoll, error: anonPollErr } = await anonClient
+      .from('polls')
+      .insert({
+        question: '__smoke_anon_poll__',
+        is_open: true,
+      })
+      .select('id')
+      .maybeSingle()
+    if (anonPollErr) {
+      pass('anon.polls.insert (blocked)', anonPollErr.message)
+    } else {
+      if (anonPoll?.id) {
+        await adminClient.from('polls').delete().eq('id', anonPoll.id)
+      }
+      fail(
+        'anon.polls.insert (blocked)',
+        'Anonymous session unexpectedly inserted a poll',
+      )
+    }
   } finally {
     if (testChargeId) {
       await adminClient.from('charges').delete().eq('id', testChargeId)
+    }
+    if (testPollId) {
+      await adminClient.from('polls').delete().eq('id', testPollId)
+    }
+    if (hadTripSetting && originalTripSetting !== null) {
+      await adminClient.from('site_settings').upsert(
+        {
+          key: 'trip',
+          value: originalTripSetting,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'key' },
+      )
     }
   }
 

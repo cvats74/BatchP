@@ -37,3 +37,10 @@
 - [x] `RSVPs` tab: live `in` / `out` / `pending` counts, settings deadline, and per-guest status controls
 - [x] `Payments` tab: summary cards (`Expected`, `Marked paid`, `Confirmed`, `Outstanding`), one-tap `Confirm` queue, Split helper with exact-sum rounding + live preview, single-charge form, editable guest × charge matrix, column/row totals, WhatsApp `"Remind"`, and charge/bulk-title deletes
 - [x] Added and executed `scripts/smoke-admin.mjs` verifying admin login, `is_admin`, guest codes, charge insert/delete, and anonymous RLS rejection
+
+## Phase 7 — Admin Console: Polls, Details, Schedule & Photos (Complete)
+- [x] `Polls` tab (`AdminPollsTab.tsx`): live `poll_results` bars, create poll (2–6 options, optional IST close time), close/reopen (`is_open`), delete, and edit question/options guarded to zero-vote polls
+- [x] `Details` tab (`AdminDetailsTab.tsx`): `site_settings` (`'trip'`) and `member_settings` (`'trip_private'`) forms with `"Visible to everyone"` vs `"Visible only after entering a code"` badges, IST (`+05:30`) `datetime-local` inputs, light URL/phone validation, and `upsert` on `key`
+- [x] `Schedule` tab (`AdminScheduleTab.tsx`): Day 1–3 grouped itinerary with add/edit/delete, `sort_order` up/down reordering, supported icons/accents/highlight toggle, and `"Load defaults from trip.ts"` when empty
+- [x] `Photos` tab (`AdminPhotosTab.tsx`): moderation grid with uploader/date, DB-first delete + `moments` storage cleanup, and `"Download all (ZIP)"` powered by `fflate` (concurrency 4, progress bar, `<uploader>-<n>.<ext>`)
+- [x] Extended `scripts/smoke-admin.mjs` with `site_settings` upsert/restore, test poll insert/delete, and anonymous write-block verification

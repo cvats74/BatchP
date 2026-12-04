@@ -22,7 +22,7 @@
 - **Low-end & reduced-motion guard (`src/lib/perf.ts`)**: When `prefers-reduced-motion` is enabled or `navigator.hardwareConcurrency <= 4`, star count drops (`58` -> `24`), parallax/shimmer/sweeps/shooting-star/aurora animations stop, and `.low-end-mode` removes extra `backdrop-filter` blur.
 - **AA contrast**: `--color-muted` bumped to `#B8C0D8` for >6:1 contrast against `#0B1026`/`#121A3D`.
 - **DEV-only tree-shaking**: `DevSessionBar` and mock code helper hints are strictly gated behind `import.meta.env.DEV` so Vite strips them from `dist/`.
-- **Added dependencies**: `@fontsource/playfair-display`, `@fontsource/inter` (self-hosted offline fonts), `@supabase/supabase-js` (Supabase Auth, PostgREST & Storage client), plus stack packages `tailwindcss`, `@tailwindcss/vite`, `framer-motion`, `react-router`, `lucide-react`.
+- **Added dependencies**: `@fontsource/playfair-display`, `@fontsource/inter` (self-hosted offline fonts), `@supabase/supabase-js` (Supabase Auth, PostgREST & Storage client), `fflate` (client-side ZIP archive builder for admin `"Download all (ZIP)"` inside the lazy `#/admin` chunk), plus stack packages `tailwindcss`, `@tailwindcss/vite`, `framer-motion`, `react-router`, `lucide-react`.
 
 ## Supabase Data Layer (`src/lib/supabase.ts`, `src/data/supabaseRepo.ts`, `src/data/tripSettings.tsx`)
 - **Client & routing**: `createClient` configured with `persistSession: true`, `autoRefreshToken: true`, `detectSessionInUrl: false` (compatible with `HashRouter`). `.env.example` documents `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (no `service_role` key anywhere).
@@ -47,3 +47,4 @@
 - **Code splitting & isolation**: `#/admin` is loaded via `React.lazy(() => import('./screens/AdminScreen'))` in `src/App.tsx` and is never linked from guest screens, so guests never download `AdminScreen` or `adminRepo.ts`.
 - **Split helper rounding**: Whole-rupee totals distribute `Math.floor(total / count)` with `+₹1` to the first `total % count` paying guests (decimal totals split in paise) so the sum always equals the entered total.
 - **Admin smoke test**: `node --env-file=.env.local scripts/smoke-admin.mjs` reads `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `.env.local` (never `VITE_`-prefixed, so credentials never enter the client bundle).
+- **IST timestamps & ZIP export**: Admin `Details`, `Polls`, and `Schedule` `datetime-local` inputs convert deterministically to/from IST (`+05:30`) regardless of browser timezone (`isoToIstLocalInput` / `istLocalInputToIso`). Admin `"Download all (ZIP)"` uses `fflate.zip` with `{ level: 0 }` (store-only for already-compressed JPEG/WebP) and fetches display images with concurrency `4`.

@@ -9,7 +9,10 @@ export { ToastProvider } from './toast'
 export { useToast } from './toastContext'
 export type { ToastContextValue, ToastTone } from './toastContext'
 export { TripSettingsProvider } from './tripSettings'
-export { useTripSettings } from './tripSettingsContext'
+export {
+  useTripSettings,
+  useTripSettingsRefresh,
+} from './tripSettingsContext'
 export type { TripSettingsContextValue } from './tripSettingsContext'
 export type { TripRepo, UploadPhotoInput } from './repo'
 export {

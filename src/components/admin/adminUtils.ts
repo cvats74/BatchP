@@ -1,4 +1,9 @@
-import type { AccentToken, ChargeStatus, RsvpStatus } from '../../data/types'
+import type {
+  AccentToken,
+  ChargeStatus,
+  RsvpStatus,
+  ScheduleIcon,
+} from '../../data/types'
 
 export function formatInr(amount: number): string {
   return `₹${amount.toLocaleString('en-IN', {
@@ -96,3 +101,56 @@ export const ACCENT_OPTIONS: AccentToken[] = [
   'gold',
 ]
 export const RSVP_OPTIONS: RsvpStatus[] = ['pending', 'in', 'out']
+
+export const SCHEDULE_ICON_OPTIONS: ScheduleIcon[] = [
+  'compass',
+  'car',
+  'utensils',
+  'shopping',
+  'mountain',
+  'flame',
+  'wine',
+  'coffee',
+  'footprints',
+  'dice',
+  'sunset',
+  'sparkles',
+]
+
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000
+
+/**
+ * Converts an ISO timestamp to `YYYY-MM-DDTHH:mm` in IST (+05:30)
+ * regardless of the browser's local timezone.
+ */
+export function isoToIstLocalInput(iso: string | null | undefined): string {
+  if (!iso) return ''
+  const ms = new Date(iso).getTime()
+  if (Number.isNaN(ms)) return ''
+  const ist = new Date(ms + IST_OFFSET_MS)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${ist.getUTCFullYear()}-${pad(ist.getUTCMonth() + 1)}-${pad(ist.getUTCDate())}T${pad(ist.getUTCHours())}:${pad(ist.getUTCMinutes())}`
+}
+
+/**
+ * Interprets a `datetime-local` value (`YYYY-MM-DDTHH:mm`) as IST (+05:30).
+ */
+export function istLocalInputToIso(value: string): string | null {
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  const withSeconds = trimmed.length === 16 ? `${trimmed}:00` : trimmed
+  return `${withSeconds}+05:30`
+}
+
+export function formatIstDateTime(iso: string | null | undefined): string {
+  if (!iso) return '—'
+  const dt = new Date(iso)
+  if (Number.isNaN(dt.getTime())) return '—'
+  return dt.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}
