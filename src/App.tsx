@@ -1,5 +1,5 @@
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router'
 import { DevSessionBar } from './components/DevSessionBar'
 import { LoginSheet } from './components/LoginSheet'
@@ -18,6 +18,8 @@ import { HomeScreen } from './screens/HomeScreen'
 import { MomentsScreen } from './screens/MomentsScreen'
 import { PayScreen } from './screens/PayScreen'
 import { PlanScreen } from './screens/PlanScreen'
+
+const AdminScreen = lazy(() => import('./screens/AdminScreen'))
 
 const INTRO_LAST_SEEN_KEY = 'bachparty.intro.lastSeenAt.v1'
 const INTRO_TTL_MS = 12 * 60 * 60 * 1000
@@ -42,6 +44,16 @@ function markIntroSeen(): void {
   }
 }
 
+function AdminRouteFallback() {
+  return (
+    <div className="flex min-h-[100dvh] items-center justify-center px-4">
+      <div className="glass-card px-6 py-4 text-sm text-muted">
+        Loading admin console...
+      </div>
+    </div>
+  )
+}
+
 function AnimatedRoutes() {
   const location = useLocation()
 
@@ -60,6 +72,14 @@ function AnimatedRoutes() {
           <Route path="/plan" element={<PlanScreen />} />
           <Route path="/moments" element={<MomentsScreen />} />
           <Route path="/pay" element={<PayScreen />} />
+          <Route
+            path="/admin"
+            element={
+              <Suspense fallback={<AdminRouteFallback />}>
+                <AdminScreen />
+              </Suspense>
+            }
+          />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </motion.main>
@@ -68,16 +88,18 @@ function AnimatedRoutes() {
 }
 
 function AppShell() {
+  const location = useLocation()
+  const isAdminRoute = location.pathname.startsWith('/admin')
   const [showIntro, setShowIntro] = useState<boolean>(() => shouldShowIntro())
   const { isLoggedIn, prefillCode, openLoginSheet } = useSession()
   const { isNeonNight } = useNeonNight()
   const { isConstrained } = usePerfBudget()
 
   useEffect(() => {
-    if (!showIntro && !isLoggedIn && prefillCode) {
+    if (!isAdminRoute && !showIntro && !isLoggedIn && prefillCode) {
       openLoginSheet()
     }
-  }, [showIntro, isLoggedIn, prefillCode, openLoginSheet])
+  }, [isAdminRoute, showIntro, isLoggedIn, prefillCode, openLoginSheet])
 
   const handleEnter = () => {
     markIntroSeen()
@@ -86,7 +108,7 @@ function AppShell() {
 
   return (
     <div
-      data-theme={isNeonNight ? 'neon-night' : 'default'}
+      data-theme={!isAdminRoute && isNeonNight ? 'neon-night' : 'default'}
       className={`relative min-h-[100dvh] bg-bg text-ivory ${
         isConstrained ? 'low-end-mode' : ''
       }`}
@@ -94,8 +116,8 @@ function AppShell() {
       {/* Subtle 6% SVG-noise grain overlay */}
       <div className="grain-overlay" aria-hidden="true" />
 
-      {/* Ambient Neon Night tint when active */}
-      {isNeonNight && (
+      {/* Ambient Neon Night tint when active on guest screens */}
+      {!isAdminRoute && isNeonNight && (
         <div
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 z-0"
@@ -107,23 +129,27 @@ function AppShell() {
       )}
 
       {/* Dev-only session & intro replay bar (tree-shaken in production builds) */}
-      {import.meta.env.DEV && (
+      {import.meta.env.DEV && !isAdminRoute && (
         <DevSessionBar onReplayPoster={() => setShowIntro(true)} />
       )}
 
       {/* Main routes */}
       <AnimatedRoutes />
 
-      {/* Floating glass pill navigation */}
-      <TabBar />
+      {!isAdminRoute && (
+        <>
+          {/* Floating glass pill navigation */}
+          <TabBar />
 
-      {/* Shared 8-box invite code sheet */}
-      <LoginSheet />
+          {/* Shared 8-box invite code sheet */}
+          <LoginSheet />
 
-      {/* First-visit full-bleed poster intro (once per 12h per device) */}
-      <AnimatePresence>
-        {showIntro && <Poster variant="intro" onEnter={handleEnter} />}
-      </AnimatePresence>
+          {/* First-visit full-bleed poster intro (once per 12h per device) */}
+          <AnimatePresence>
+            {showIntro && <Poster variant="intro" onEnter={handleEnter} />}
+          </AnimatePresence>
+        </>
+      )}
     </div>
   )
 }

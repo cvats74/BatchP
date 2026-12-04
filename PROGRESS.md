@@ -27,3 +27,13 @@
 - [x] Fullscreen viewer Download button (`monty-weekend-<n>.jpg`) converts display image to JPEG (`q0.92`) via `<canvas>` and shares via `navigator.share({ files })` when supported, else `<a download>` with object URL + error toast on failure
 - [x] 20s visible-tab `listPhotos` polling updates the `"N new photos"` pill while preserving lazy-loaded `width`/`height` thumbs
 - [x] Added `scripts/smoke-photos.mjs` testing sign-in, `claim_guest`, cross-guest folder upload block, upload, `add_photo`, list with join, and delete + storage cleanup
+
+## Phase 6 — Hidden Admin Console: Guests, RSVPs & Payments (Complete)
+- [x] Lazy-loaded `#/admin` route (`React.lazy(() => import('./screens/AdminScreen'))`) unlinked from guest UI; guest `TabBar`, `LoginSheet`, `DevSessionBar`, and intro `Poster` hidden on `/admin`
+- [x] Admin email/password auth (`signInWithPassword` + `rpc('is_admin')` verification, signing out and showing `"Not authorized"` if false) with persisted session & sign-out
+- [x] Dedicated `src/data/adminRepo.ts` with `listGuestsAdmin`, `addGuest`, `updateGuest`, `deleteGuest`, `regenerateCode` (`crypto.getRandomValues` + unique retry), `setRsvp`, `listChargesAdmin`, `addCharges`, `updateCharge`, `deleteCharge`, and `deleteChargesByTitle`
+- [x] Responsive Midnight Mountain Neon admin shell (`390px` cards, `>= 768px` tables) with `Guests | RSVPs | Payments` tabs, loading/empty/error states, write toasts, and `ConfirmDialog` for deletes
+- [x] `Guests` tab: CRUD, code regeneration, copy invite link, WhatsApp share, and copy all invite links
+- [x] `RSVPs` tab: live `in` / `out` / `pending` counts, settings deadline, and per-guest status controls
+- [x] `Payments` tab: summary cards (`Expected`, `Marked paid`, `Confirmed`, `Outstanding`), one-tap `Confirm` queue, Split helper with exact-sum rounding + live preview, single-charge form, editable guest × charge matrix, column/row totals, WhatsApp `"Remind"`, and charge/bulk-title deletes
+- [x] Added and executed `scripts/smoke-admin.mjs` verifying admin login, `is_admin`, guest codes, charge insert/delete, and anonymous RLS rejection
