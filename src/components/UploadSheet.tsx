@@ -1,7 +1,8 @@
 import { AnimatePresence, motion, type PanInfo } from 'framer-motion'
 import { Camera, Check, ImagePlus, Sparkles, X } from 'lucide-react'
 import { useRef, useState, type ChangeEvent } from 'react'
-import { tripRepo, useSession, type Photo } from '../data'
+import { tripRepo, useSession, useToast, type Photo } from '../data'
+import { mapRpcError } from '../lib/errors'
 import { processImageFile, type ProcessedImage } from '../lib/image'
 import { usePerfBudget } from '../lib/perf'
 
@@ -18,7 +19,13 @@ interface PolaroidDraft {
   previewUrl: string
   caption: string
   progress: number
-  status: 'compressing' | 'ready' | 'developing' | 'done' | 'error'
+  status:
+    | 'compressing'
+    | 'ready'
+    | 'uploading'
+    | 'developing'
+    | 'done'
+    | 'error'
   summaryLabel?: string
   error?: string
   processed?: ProcessedImage
@@ -67,6 +74,7 @@ function MiniProgressRing({ progress }: { progress: number }) {
         strokeLinecap="round"
         strokeDasharray={circumference}
         strokeDashoffset={dashOffset}
+        className="transition-[stroke-dashoffset] duration-300 ease-out"
       />
     </svg>
   )
@@ -78,7 +86,8 @@ export function UploadSheet({
   onClose,
   onUploaded,
 }: UploadSheetProps) {
-  const { activeGuestId } = useSession()
+  const { activeGuestId, openLoginSheet } = useSession()
+  const { showToast } = useToast()
   const { isConstrained } = usePerfBudget()
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
@@ -181,6 +190,13 @@ export function UploadSheet({
     for (const draft of readyDrafts) {
       if (!draft.processed) continue
       try {
+        setDrafts((prev) =>
+          prev.map((d) =>
+            d.localId === draft.localId
+              ? { ...d, status: 'uploading', progress: 5 }
+              : d,
+          ),
+        )
         const placeholderFile = new File(
           [draft.processed.displayBlob],
           draft.fileName,
@@ -191,23 +207,40 @@ export function UploadSheet({
           file: placeholderFile,
           caption: draft.caption,
           processed: draft.processed,
+          onProgress: (progress) => {
+            setDrafts((prev) =>
+              prev.map((d) =>
+                d.localId === draft.localId ? { ...d, progress } : d,
+              ),
+            )
+          },
         })
         uploaded.push(photo)
         setDrafts((prev) =>
           prev.map((d) =>
             d.localId === draft.localId
-              ? { ...d, status: 'developing', uploadedPhoto: photo }
+              ? {
+                  ...d,
+                  status: 'developing',
+                  progress: 100,
+                  uploadedPhoto: photo,
+                }
               : d,
           ),
         )
       } catch (err) {
-        const msg =
-          err instanceof Error ? err.message : 'Upload failed.'
-        setBatchNotice(msg)
+        const mapped = mapRpcError(err, 'Upload failed.')
+        if (mapped.code === 'not_logged_in') {
+          showToast(mapped.message, 'info')
+          openLoginSheet()
+        } else {
+          showToast(mapped.message, 'error')
+        }
+        setBatchNotice(mapped.message)
         setDrafts((prev) =>
           prev.map((d) =>
             d.localId === draft.localId
-              ? { ...d, status: 'error', error: msg }
+              ? { ...d, status: 'error', error: mapped.message }
               : d,
           ),
         )
@@ -389,9 +422,11 @@ export function UploadSheet({
                           className={`h-full w-full object-cover transition-[filter,opacity] duration-[1200ms] ease-out ${
                             draft.status === 'compressing'
                               ? 'opacity-45 blur-xs'
-                              : isDeveloping
-                                ? 'blur-0 sepia-0'
-                                : 'opacity-100'
+                              : draft.status === 'uploading'
+                                ? 'opacity-65 blur-[1px]'
+                                : isDeveloping
+                                  ? 'blur-0 sepia-0'
+                                  : 'opacity-100'
                           }`}
                           style={
                             isDeveloping && !isConstrained
@@ -403,7 +438,8 @@ export function UploadSheet({
                           }
                         />
 
-                        {draft.status === 'compressing' && (
+                        {(draft.status === 'compressing' ||
+                          draft.status === 'uploading') && (
                           <div className="absolute inset-0 flex items-center justify-center">
                             <MiniProgressRing progress={draft.progress} />
                           </div>

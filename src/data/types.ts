@@ -23,7 +23,6 @@ export interface Guest {
   name: string
   nickname: string
   tagline: string
-  inviteCode: string
   initials: string
   role: 'groom' | 'organiser' | 'crew'
   rsvp: RsvpStatus
@@ -47,6 +46,7 @@ export interface ScheduleItem {
 export interface Photo {
   id: string
   guestId: string
+  uploaderName?: string
   url: string
   thumbUrl: string
   width: number
@@ -71,28 +71,25 @@ export interface Charge {
   guestId: string
   title: string
   amount: number
-  currency: 'INR'
-  dueDate: string
+  currency: string
+  dueDate: string | null
   status: ChargeStatus
+  adminNote?: string
 }
 
 export interface PollOption {
   id: string
   label: string
-}
-
-export interface Vote {
-  pollId: string
-  optionId: string
-  guestId: string
+  votes: number
 }
 
 export interface Poll {
   id: string
   question: string
-  closesAtIso: string
+  closesAtIso: string | null
+  isOpen: boolean
   options: PollOption[]
-  votes: Vote[]
+  myOptionId: string | null
 }
 
 export interface TripStaticData {

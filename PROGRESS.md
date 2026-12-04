@@ -11,3 +11,19 @@
 - [x] `MomentsScreen` shimmer skeletons, staggered wall reveal, `"N new photos"` pill, lazy `width`/`height` thumbs, display-res fullscreen viewer with uploader/time & delete, plus `public/media/official/README.md`
 - [x] Home Moments strip showing latest uploads + official highlights, tactile tile press, countdown digit glow, RSVP accept confetti, 8px spacing, AA muted contrast, `"The Final Weekend"` tagline
 - [x] Poster aurora drift, rare shooting star, neon light sweep, gold-foil shimmer (transform/opacity only); 12-hour `localStorage` intro gate; `ThemeProvider` auto Neon Night + Plan toggle; `hardwareConcurrency <= 4` & `prefers-reduced-motion` guard; DEV-only tree-shaking
+
+## Phase 4 — Supabase Data Layer Swap (Complete)
+- [x] `@supabase/supabase-js` client in `src/lib/supabase.ts` (`persistSession: true`, `autoRefreshToken: true`, `detectSessionInUrl: false` for `HashRouter`) and `.env.example`
+- [x] `src/data/supabaseRepo.ts` implementing `TripRepo`, with `src/data/repoClient.ts` + `src/data/index.ts` exporting it when env vars exist and dynamically importing `mockRepo` only in `import.meta.env.DEV` (verified `CREW24K9` and `MNTY26GR` absent from `dist/`)
+- [x] Anonymous auth + `claim_guest` / `get_me` session restore / `signOut`, public `Guest` type without `inviteCode`, and `crew_public` ordering (`groom`, `organiser`, then `name`)
+- [x] Snake_case -> camelCase mapping, friendly error toasts (`src/data/toast.tsx`, `src/lib/errors.ts`), updated `Poll` DTO (`options[].votes` + `myOptionId`), `useTripSettings()` context hook gating private stay/payment fields behind login, and `supabase/seed_schedule.sql`
+- [x] 20s visible-tab & window-focus polling refresh (`src/lib/usePollingRefresh.ts`) for guests, polls, schedule, and moments
+- [x] Smoke test script `scripts/smoke.mjs` added and executed against Supabase
+
+## Phase 5 — Moments Storage, Viewer Download & Polling (Complete)
+- [x] `supabaseTripRepo.listPhotos()` queries `photos` ordered by `created_at desc` with `crew_public(name)` join and builds `url` / `thumbUrl` via `storage.from('moments').getPublicUrl()`
+- [x] `supabaseTripRepo.uploadPhoto()` runs `processImageFile`, uploads `${guestId}/${uuid}.${ext}` and `${guestId}/${uuid}_t.${ext}` (`webp`/`jpg` from blob type, `cacheControl: '31536000'`, `upsert: false`), calls `rpc('add_photo')`, cleans up uploaded storage objects on RPC failure, and drives `UploadSheet` progress ring across both uploads
+- [x] `supabaseTripRepo.deletePhoto()` deletes the `photos` row first then calls `storage.remove([path, thumb_path])`
+- [x] Fullscreen viewer Download button (`monty-weekend-<n>.jpg`) converts display image to JPEG (`q0.92`) via `<canvas>` and shares via `navigator.share({ files })` when supported, else `<a download>` with object URL + error toast on failure
+- [x] 20s visible-tab `listPhotos` polling updates the `"N new photos"` pill while preserving lazy-loaded `width`/`height` thumbs
+- [x] Added `scripts/smoke-photos.mjs` testing sign-in, `claim_guest`, cross-guest folder upload block, upload, `add_photo`, list with join, and delete + storage cleanup

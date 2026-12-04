@@ -1,4 +1,13 @@
+import { mapRpcError, RepoError } from '../lib/errors'
 import { processImageFile } from '../lib/image'
+import {
+  INITIAL_CREW,
+  INITIAL_POLL_SEEDS,
+  buildInitialCharges,
+  toPollDto,
+  type MockGuest,
+  type MockPollSeed,
+} from './mockData'
 import {
   getAllStoredPhotos,
   getStoredPhotoById,
@@ -8,11 +17,10 @@ import {
 } from './photoStore'
 import type { TripRepo, UploadPhotoInput } from './repo'
 import {
-  INITIAL_CREW,
-  INITIAL_POLLS,
   OFFICIAL_IMAGES,
   SCHEDULE_ITEMS,
-  buildInitialCharges,
+  TRIP_DATA,
+  stripPrivateTripFields,
 } from './trip'
 import type {
   Charge,
@@ -23,13 +31,41 @@ import type {
   Poll,
   RsvpStatus,
   ScheduleItem,
-  Vote,
+  TripStaticData,
 } from './types'
 
+const STORAGE_GUEST_ID_KEY = 'bachparty.mock.sessionGuestId.v2'
 const STORAGE_RSVP_KEY = 'bachparty.mock.rsvps.v2'
 const STORAGE_CHARGES_KEY = 'bachparty.mock.charges.v2'
 const STORAGE_VOTES_KEY = 'bachparty.mock.votes.v2'
 const MAX_PHOTOS_PER_GUEST = 30
+
+const ROLE_ORDER: Record<Guest['role'], number> = {
+  groom: 0,
+  organiser: 1,
+  crew: 2,
+}
+
+function toPublicGuest(g: MockGuest): Guest {
+  return {
+    id: g.id,
+    name: g.name,
+    nickname: g.nickname,
+    tagline: g.tagline,
+    initials: g.initials,
+    role: g.role,
+    rsvp: g.rsvp,
+    accent: g.accent,
+  }
+}
+
+function sortGuests<T extends Guest>(list: T[]): T[] {
+  return [...list].sort((a, b) => {
+    const roleDiff = ROLE_ORDER[a.role] - ROLE_ORDER[b.role]
+    if (roleDiff !== 0) return roleDiff
+    return a.name.localeCompare(b.name)
+  })
+}
 
 function loadJsonMap<T>(key: string): Record<string, T> {
   try {
@@ -53,12 +89,33 @@ function saveJsonMap<T>(key: string, data: Record<string, T>): void {
   }
 }
 
+function loadStoredGuestId(): string | null {
+  try {
+    return window.localStorage.getItem(STORAGE_GUEST_ID_KEY)
+  } catch {
+    return null
+  }
+}
+
+function saveStoredGuestId(guestId: string | null): void {
+  try {
+    if (guestId) {
+      window.localStorage.setItem(STORAGE_GUEST_ID_KEY, guestId)
+    } else {
+      window.localStorage.removeItem(STORAGE_GUEST_ID_KEY)
+    }
+  } catch {
+    // Ignore storage access failures
+  }
+}
+
 class MockTripRepo implements TripRepo {
-  private guests: Guest[]
+  private guests: MockGuest[]
+  private activeGuestId: string | null
   private schedule: ScheduleItem[]
   private officialImages: OfficialImage[]
   private charges: Charge[]
-  private polls: Poll[]
+  private polls: MockPollSeed[]
   private urlCache = new Map<string, { url: string; thumbUrl: string }>()
 
   constructor() {
@@ -67,6 +124,7 @@ class MockTripRepo implements TripRepo {
       ...g,
       rsvp: savedRsvps[g.id] ?? g.rsvp,
     }))
+    this.activeGuestId = loadStoredGuestId()
 
     this.schedule = [...SCHEDULE_ITEMS]
     this.officialImages = [...OFFICIAL_IMAGES]
@@ -77,8 +135,8 @@ class MockTripRepo implements TripRepo {
       status: savedCharges[c.id] ?? c.status,
     }))
 
-    const savedVotes = loadJsonMap<Vote[]>(STORAGE_VOTES_KEY)
-    this.polls = INITIAL_POLLS.map((p) => ({
+    const savedVotes = loadJsonMap<MockPollSeed['votes']>(STORAGE_VOTES_KEY)
+    this.polls = INITIAL_POLL_SEEDS.map((p) => ({
       ...p,
       votes: savedVotes[p.id] ?? p.votes,
     }))
@@ -94,9 +152,12 @@ class MockTripRepo implements TripRepo {
       this.urlCache.set(record.id, urls)
     }
 
+    const uploaderName = this.guests.find((g) => g.id === record.guestId)?.name
+
     return {
       id: record.id,
       guestId: record.guestId,
+      uploaderName,
       url: urls.url,
       thumbUrl: urls.thumbUrl,
       width: record.width,
@@ -106,17 +167,38 @@ class MockTripRepo implements TripRepo {
     }
   }
 
+  async restoreSession(): Promise<Guest | null> {
+    const storedId = loadStoredGuestId()
+    this.activeGuestId = storedId
+    if (!storedId) return null
+    const match = this.guests.find((g) => g.id === storedId)
+    if (!match) {
+      this.activeGuestId = null
+      saveStoredGuestId(null)
+      return null
+    }
+    return toPublicGuest(match)
+  }
+
+  async logout(): Promise<void> {
+    this.activeGuestId = null
+    saveStoredGuestId(null)
+  }
+
   async getGuests(): Promise<Guest[]> {
-    return this.guests.map((g) => ({ ...g }))
+    return sortGuests(this.guests.map(toPublicGuest))
   }
 
   async loginWithCode(code: string): Promise<Guest | null> {
-    const normalized = code.trim().toUpperCase()
+    const normalized = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')
     if (!normalized) return null
     const found = this.guests.find(
       (g) => g.inviteCode.toUpperCase() === normalized,
     )
-    return found ? { ...found } : null
+    if (!found) return null
+    this.activeGuestId = found.id
+    saveStoredGuestId(found.id)
+    return toPublicGuest(found)
   }
 
   async updateGuestRsvp(guestId: string, rsvp: RsvpStatus): Promise<Guest[]> {
@@ -129,6 +211,12 @@ class MockTripRepo implements TripRepo {
     }
     saveJsonMap(STORAGE_RSVP_KEY, map)
     return this.getGuests()
+  }
+
+  async getTripSettings(isLoggedIn = false): Promise<TripStaticData> {
+    return isLoggedIn
+      ? { ...TRIP_DATA }
+      : stripPrivateTripFields(TRIP_DATA)
   }
 
   async getSchedule(): Promise<ScheduleItem[]> {
@@ -147,6 +235,9 @@ class MockTripRepo implements TripRepo {
 
   async markChargePaid(chargeId: string): Promise<Charge[]> {
     const target = this.charges.find((c) => c.id === chargeId)
+    if (!target || target.status !== 'unpaid') {
+      throw mapRpcError('charge_not_found_or_not_unpaid')
+    }
     this.charges = this.charges.map((c) =>
       c.id === chargeId && c.status === 'unpaid'
         ? { ...c, status: 'marked_paid' }
@@ -157,15 +248,11 @@ class MockTripRepo implements TripRepo {
       map[c.id] = c.status
     }
     saveJsonMap(STORAGE_CHARGES_KEY, map)
-    return target ? this.getCharges(target.guestId) : []
+    return this.getCharges(target.guestId)
   }
 
   async getPolls(): Promise<Poll[]> {
-    return this.polls.map((p) => ({
-      ...p,
-      options: [...p.options],
-      votes: [...p.votes],
-    }))
+    return this.polls.map((p) => toPollDto(p, this.activeGuestId))
   }
 
   async castVote(
@@ -175,19 +262,32 @@ class MockTripRepo implements TripRepo {
   ): Promise<Poll[]> {
     const validGuest = this.guests.some((g) => g.id === guestId)
     if (!validGuest) {
-      return this.getPolls()
+      throw new RepoError(
+        'not_logged_in',
+        'Enter your 8-character crew code to vote.',
+      )
+    }
+
+    const targetPoll = this.polls.find((p) => p.id === pollId)
+    if (!targetPoll) {
+      throw new RepoError('unknown', 'Poll not found.')
+    }
+    if (
+      !targetPoll.isOpen ||
+      Date.now() >= new Date(targetPoll.closesAtIso).getTime()
+    ) {
+      throw new RepoError('poll_closed', 'This poll is already closed.')
     }
 
     this.polls = this.polls.map((p) => {
       if (p.id !== pollId) return p
-      if (Date.now() >= new Date(p.closesAtIso).getTime()) return p
       const filtered = p.votes.filter((v) => v.guestId !== guestId)
       return {
         ...p,
         votes: [...filtered, { pollId, optionId, guestId }],
       }
     })
-    const map: Record<string, Vote[]> = {}
+    const map: Record<string, MockPollSeed['votes']> = {}
     for (const p of this.polls) {
       map[p.id] = p.votes
     }
@@ -206,12 +306,15 @@ class MockTripRepo implements TripRepo {
       (p) => p.guestId === input.guestId,
     ).length
     if (guestCount >= MAX_PHOTOS_PER_GUEST) {
-      throw new Error(
+      throw new RepoError(
+        'photo_limit',
         `Photo limit reached (${MAX_PHOTOS_PER_GUEST} per guest).`,
       )
     }
 
+    input.onProgress?.(25)
     const processed = input.processed ?? (await processImageFile(input.file))
+    input.onProgress?.(70)
     const id = `photo-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
     const record: StoredPhotoRecord = {
       id,
@@ -225,6 +328,7 @@ class MockTripRepo implements TripRepo {
     }
 
     await putStoredPhoto(record)
+    input.onProgress?.(100)
     return this.toPhotoDto(record)
   }
 
@@ -232,7 +336,7 @@ class MockTripRepo implements TripRepo {
     const existing = await getStoredPhotoById(photoId)
     if (!existing) return
     if (existing.guestId !== guestId) {
-      throw new Error('You can only delete your own photos.')
+      throw new RepoError('unknown', 'You can only delete your own photos.')
     }
 
     await removeStoredPhoto(photoId)
@@ -245,4 +349,4 @@ class MockTripRepo implements TripRepo {
   }
 }
 
-export const tripRepo: TripRepo = new MockTripRepo()
+export const mockTripRepo: TripRepo = new MockTripRepo()

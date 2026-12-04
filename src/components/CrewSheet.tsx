@@ -1,7 +1,7 @@
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { RotateCw, X } from 'lucide-react'
 import { useState } from 'react'
-import { TRIP_DATA, type AccentToken, type Guest, type RsvpStatus } from '../data'
+import { useTripSettings, type AccentToken, type Guest, type RsvpStatus } from '../data'
 
 interface CrewSheetProps {
   open: boolean
@@ -130,6 +130,7 @@ function CrewFlipCard({ guest }: { guest: Guest }) {
 
 export function CrewSheet({ open, guests, onClose }: CrewSheetProps) {
   const prefersReducedMotion = useReducedMotion()
+  const settings = useTripSettings()
 
   return (
     <AnimatePresence>
@@ -152,7 +153,7 @@ export function CrewSheet({ open, guests, onClose }: CrewSheetProps) {
                   Meet the crew
                 </h2>
                 <p className="mt-1 text-xs text-muted">
-                  {TRIP_DATA.crewCount} legends for {TRIP_DATA.groom} · tap any
+                  {guests.length || settings.crewCount} legends for {settings.groom} · tap any
                   card to flip.
                 </p>
               </div>

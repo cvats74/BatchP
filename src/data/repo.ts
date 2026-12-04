@@ -7,6 +7,7 @@ import type {
   Poll,
   RsvpStatus,
   ScheduleItem,
+  TripStaticData,
 } from './types'
 
 export interface UploadPhotoInput {
@@ -14,12 +15,16 @@ export interface UploadPhotoInput {
   file: File
   caption?: string
   processed?: ProcessedImage
+  onProgress?: (percent: number) => void
 }
 
 export interface TripRepo {
+  restoreSession(): Promise<Guest | null>
+  logout(): Promise<void>
   getGuests(): Promise<Guest[]>
   loginWithCode(code: string): Promise<Guest | null>
   updateGuestRsvp(guestId: string, rsvp: RsvpStatus): Promise<Guest[]>
+  getTripSettings(isLoggedIn?: boolean): Promise<TripStaticData>
   getSchedule(): Promise<ScheduleItem[]>
   getOfficialImages(): Promise<OfficialImage[]>
   getCharges(guestId: string): Promise<Charge[]>

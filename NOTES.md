@@ -22,4 +22,22 @@
 - **Low-end & reduced-motion guard (`src/lib/perf.ts`)**: When `prefers-reduced-motion` is enabled or `navigator.hardwareConcurrency <= 4`, star count drops (`58` -> `24`), parallax/shimmer/sweeps/shooting-star/aurora animations stop, and `.low-end-mode` removes extra `backdrop-filter` blur.
 - **AA contrast**: `--color-muted` bumped to `#B8C0D8` for >6:1 contrast against `#0B1026`/`#121A3D`.
 - **DEV-only tree-shaking**: `DevSessionBar` and mock code helper hints are strictly gated behind `import.meta.env.DEV` so Vite strips them from `dist/`.
-- **Added dependencies**: `@fontsource/playfair-display`, `@fontsource/inter` (self-hosted offline fonts), plus stack packages `tailwindcss`, `@tailwindcss/vite`, `framer-motion`, `react-router`, `lucide-react`.
+- **Added dependencies**: `@fontsource/playfair-display`, `@fontsource/inter` (self-hosted offline fonts), `@supabase/supabase-js` (Supabase Auth, PostgREST & Storage client), plus stack packages `tailwindcss`, `@tailwindcss/vite`, `framer-motion`, `react-router`, `lucide-react`.
+
+## Supabase Data Layer (`src/lib/supabase.ts`, `src/data/supabaseRepo.ts`, `src/data/tripSettings.tsx`)
+- **Client & routing**: `createClient` configured with `persistSession: true`, `autoRefreshToken: true`, `detectSessionInUrl: false` (compatible with `HashRouter`). `.env.example` documents `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (no `service_role` key anywhere).
+- **Production bundle isolation**: Sample invite codes and mock seed data live in `src/data/mockData.ts` / `src/data/mockRepo.ts`, imported dynamically only inside `import.meta.env.DEV` when Supabase env vars are missing. Verified `CREW24K9` and `MNTY26GR` are absent from `dist/`.
+- **Settings & privacy**: `useTripSettings()` renders public defaults immediately, merges `site_settings` (`'trip'`) and (when logged in) `member_settings` (`'trip_private'`), treats empty strings as placeholders, and strips `address`, `mapsUrl`, `listingUrl`, `hostPhone`, `organiserPhone`, and `upiId` while logged out. `StaySheet` prompts logged-out visitors to enter their invite code.
+- **Polling refresh**: `usePollingRefresh()` refreshes guests, polls, and schedule every 20s while `document.visibilityState === 'visible'` and on window focus (no Realtime).
+- **Live DB grants note from `scripts/smoke.mjs`**: Running `node --env-file=.env.local scripts/smoke.mjs` passed `auth.signInAnonymously` and `crew_public` (`15 rows, no invite_code`), while `guests`, `charges`, and `site_settings` returned `permission denied for table ...` because `supabase/schema.sql` grants `SELECT` on the views (`crew_public`, `poll_results`) but relies on default schema privileges for the base tables. Run these grants in Supabase SQL Editor alongside `supabase/seed_schedule.sql`:
+  ```sql
+  grant select on public.site_settings, public.schedule_items, public.polls, public.poll_options, public.photos to anon, authenticated;
+  grant select on public.guests, public.member_settings, public.charges, public.poll_votes to authenticated;
+  grant delete on public.photos to authenticated;
+  ```
+
+## Moments Storage, Viewer Download & Photo Smoke Test
+- **Storage layout & caching**: Display and thumbnail images are uploaded to `moments` at `${guestId}/${uuid}.${ext}` and `${guestId}/${uuid}_t.${ext}` (`ext` derived from `blob.type`: `webp` or `jpg`) with `cacheControl: '31536000'` and `upsert: false`. If `add_photo` fails (e.g., `photo_limit`), both objects are removed from storage and a friendly error toast is shown.
+- **Gallery-ready JPEG download**: `downloadImageAsJpeg()` (`src/lib/image.ts`) fetches the display image (`mode: 'cors'`), re-encodes to `image/jpeg` (`q0.92`) on a `<canvas>`, and calls `navigator.share({ files })` when `navigator.canShare({ files })` is true (so iOS shows "Save Image"), falling back to an `<a download>` object URL named `monty-weekend-<n>.jpg`.
+- **Polling & viewer stability**: `MomentsScreen` polls `listPhotos()` every 20s while visible (`usePollingRefresh`), increments the `"N new photos"` pill for newly discovered IDs, and tracks the open viewer photo by `id` (`viewerItemId`) so background updates never shift the viewed frame.
+- **Smoke test**: `node --env-file=.env.local scripts/smoke-photos.mjs <INVITE_CODE>` verifies anonymous auth, `claim_guest`, RLS blocking uploads to another guest's folder, display + `_t` uploads, `add_photo`, `photos` + `crew_public(name)` listing, and DB-first delete + `storage.remove`.

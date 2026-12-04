@@ -6,7 +6,7 @@ import {
 } from 'framer-motion'
 import { ChevronUp } from 'lucide-react'
 import { useId, useMemo, useRef } from 'react'
-import { TRIP_DATA, formatPosterDates } from '../data'
+import { formatPosterDates, useTripSettings } from '../data'
 import { usePerfBudget } from '../lib/perf'
 
 interface PosterProps {
@@ -102,12 +102,13 @@ const SPRING_TRANSITION = {
 export function Poster({ variant, onEnter }: PosterProps) {
   const uid = useId().replace(/:/g, '')
   const { isConstrained } = usePerfBudget()
+  const settings = useTripSettings()
   const containerRef = useRef<HTMLDivElement>(null)
 
-  const dateLabel = formatPosterDates()
-  const placeShort = TRIP_DATA.place.split(',')[0].trim()
-  const eyebrowText = `${TRIP_DATA.villaName.toUpperCase()} - ${placeShort.toUpperCase()}`
-  const footerText = `INVITE ONLY · ${TRIP_DATA.crewCount} LEGENDS`
+  const dateLabel = formatPosterDates(settings.departIso, settings.homeIso)
+  const placeShort = settings.place.split(',')[0].trim()
+  const eyebrowText = `${settings.villaName.toUpperCase()} - ${placeShort.toUpperCase()}`
+  const footerText = `INVITE ONLY · ${settings.crewCount} LEGENDS`
 
   const { scrollYProgress } = useScroll({
     target: containerRef,
@@ -499,7 +500,7 @@ export function Poster({ variant, onEnter }: PosterProps) {
                 filter: 'drop-shadow(0 6px 20px rgba(0, 0, 0, 0.45))',
               }}
             >
-              {TRIP_DATA.groom}
+              {settings.groom}
             </motion.h1>
 
             {/* Gold-foil shimmer every ~8s (transform + opacity only) */}

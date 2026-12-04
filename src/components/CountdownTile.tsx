@@ -1,6 +1,6 @@
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { memo, useEffect, useState } from 'react'
-import { TRIP_DATA } from '../data'
+import { useTripSettings, type TripStaticData } from '../data'
 
 type CountdownPhase =
   | 'before'
@@ -18,11 +18,14 @@ interface CountdownSnapshot {
   currentDay: number
 }
 
-function computeSnapshot(nowMs: number): CountdownSnapshot {
-  const departMs = new Date(TRIP_DATA.departIso).getTime()
-  const arriveMs = new Date(TRIP_DATA.arriveIso).getTime()
-  const leaveMs = new Date(TRIP_DATA.leaveIso).getTime()
-  const homeMs = new Date(TRIP_DATA.homeIso).getTime()
+function computeSnapshot(
+  nowMs: number,
+  settings: TripStaticData,
+): CountdownSnapshot {
+  const departMs = new Date(settings.departIso).getTime()
+  const arriveMs = new Date(settings.arriveIso).getTime()
+  const leaveMs = new Date(settings.leaveIso).getTime()
+  const homeMs = new Date(settings.homeIso).getTime()
 
   if (nowMs < departMs) {
     const diffSec = Math.max(0, Math.floor((departMs - nowMs) / 1000))
@@ -156,16 +159,17 @@ const PHASE_HEADER: Record<
 }
 
 export function CountdownTile() {
-  const [snap, setSnap] = useState<CountdownSnapshot>(() =>
-    computeSnapshot(Date.now()),
-  )
+  const settings = useTripSettings()
+  const [nowMs, setNowMs] = useState<number>(() => Date.now())
 
   useEffect(() => {
     const id = window.setInterval(() => {
-      setSnap(computeSnapshot(Date.now()))
+      setNowMs(Date.now())
     }, 1000)
     return () => window.clearInterval(id)
   }, [])
+
+  const snap = computeSnapshot(nowMs, settings)
 
   const meta = PHASE_HEADER[snap.phase]
 
@@ -205,7 +209,7 @@ export function CountdownTile() {
             Day {snap.currentDay} of 3 - happening now
           </p>
           <p className="mt-1 text-xs text-muted">
-            Live at {TRIP_DATA.villaName}. Check Next Up below.
+            Live at {settings.villaName}. Check Next Up below.
           </p>
         </div>
       )}

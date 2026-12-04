@@ -14,6 +14,7 @@ import {
   type KeyboardEvent,
 } from 'react'
 import { useSession, type Guest } from '../data'
+import { mapRpcError } from '../lib/errors'
 
 const SPRING_SHEET = {
   type: 'spring' as const,
@@ -92,7 +93,14 @@ function LoginSheetPanel() {
       }
       setIsChecking(true)
       setError(null)
-      const guest = await loginWithCode(normalized)
+      let guest: Guest | null = null
+      try {
+        guest = await loginWithCode(normalized)
+      } catch (err) {
+        setIsChecking(false)
+        setError(mapRpcError(err).message)
+        return
+      }
       setIsChecking(false)
 
       if (!guest) {

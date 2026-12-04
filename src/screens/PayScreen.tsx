@@ -2,14 +2,16 @@ import { motion, useReducedMotion } from 'framer-motion'
 import { Check, CheckCircle2, Clock3, Copy, Lock, ShieldCheck } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import {
-  TRIP_DATA,
   formatShortDate,
   isPlaceholder,
   tripRepo,
   useSession,
+  useToast,
+  useTripSettings,
   type Charge,
   type ChargeStatus,
 } from '../data'
+import { notifyRepoError } from '../lib/errors'
 
 function formatInr(amount: number): string {
   return `₹${amount.toLocaleString('en-IN')}`
@@ -116,6 +118,8 @@ function ProgressRing({ paid, total }: { paid: number; total: number }) {
 export function PayScreen() {
   const { isLoggedIn, activeGuestId, currentGuest, openLoginSheet } =
     useSession()
+  const { showToast } = useToast()
+  const settings = useTripSettings()
   const [charges, setCharges] = useState<Charge[]>([])
   const [copiedUpi, setCopiedUpi] = useState(false)
 
@@ -124,14 +128,20 @@ export function PayScreen() {
       return
     }
     let active = true
-    void tripRepo.getCharges(activeGuestId).then((list) => {
-      if (!active) return
-      setCharges(list)
-    })
+    void tripRepo
+      .getCharges(activeGuestId)
+      .then((list) => {
+        if (!active) return
+        setCharges(list)
+      })
+      .catch((err) => {
+        if (!active) return
+        notifyRepoError(err, { showToast, openLoginSheet })
+      })
     return () => {
       active = false
     }
-  }, [isLoggedIn, activeGuestId])
+  }, [isLoggedIn, activeGuestId, openLoginSheet, showToast])
 
   const displayedCharges = isLoggedIn ? charges : LOCKED_PREVIEW_CHARGES
 
@@ -152,11 +162,19 @@ export function PayScreen() {
   }, [displayedCharges])
 
   const handleCopyUpi = async () => {
+    if (!isLoggedIn) {
+      openLoginSheet()
+      return
+    }
+    if (isPlaceholder(settings.upiId)) {
+      showToast('Organiser has not added a UPI ID yet.', 'info')
+      return
+    }
     try {
-      await navigator.clipboard.writeText(TRIP_DATA.upiId)
+      await navigator.clipboard.writeText(settings.upiId)
     } catch {
       const ta = document.createElement('textarea')
-      ta.value = TRIP_DATA.upiId
+      ta.value = settings.upiId
       ta.setAttribute('readonly', '')
       ta.style.position = 'absolute'
       ta.style.left = '-9999px'
@@ -174,9 +192,15 @@ export function PayScreen() {
       openLoginSheet()
       return
     }
-    void tripRepo.markChargePaid(chargeId).then((updated) => {
-      setCharges(updated)
-    })
+    void tripRepo
+      .markChargePaid(chargeId)
+      .then((updated) => {
+        setCharges(updated)
+        showToast('Marked as paid. Organiser will confirm.', 'success')
+      })
+      .catch((err) => {
+        notifyRepoError(err, { showToast, openLoginSheet })
+      })
   }
 
   const walletContent = (
@@ -217,7 +241,11 @@ export function PayScreen() {
           <div className="min-w-0">
             <p className="caps-label text-[9.5px] text-muted">UPI ID</p>
             <p className="truncate text-xs font-medium text-ivory">
-              {TRIP_DATA.upiId}
+              {isLoggedIn
+                ? isPlaceholder(settings.upiId)
+                  ? 'Not added yet'
+                  : settings.upiId
+                : '••••••••'}
             </p>
           </div>
 
@@ -229,9 +257,7 @@ export function PayScreen() {
             {copiedUpi ? (
               <>
                 <Check size={14} className="text-teal" />
-                <span>
-                  {isPlaceholder(TRIP_DATA.upiId) ? 'Copied placeholder' : 'Copied'}
-                </span>
+                <span>Copied</span>
               </>
             ) : (
               <>
@@ -244,6 +270,11 @@ export function PayScreen() {
       </section>
 
       <section aria-label="Your charges" className="mt-4 space-y-3">
+        {displayedCharges.length === 0 && (
+          <div className="glass-card p-5 text-center text-xs text-muted">
+            No charges assigned yet.
+          </div>
+        )}
         {displayedCharges.map((charge) => {
           const badge = STATUS_BADGE[charge.status]
           return (
@@ -255,7 +286,11 @@ export function PayScreen() {
                   </h2>
                   <p className="mt-0.5 inline-flex items-center gap-1 text-xs text-muted">
                     <Clock3 size={11} className="text-gold" />
-                    <span>Due {formatShortDate(charge.dueDate)}</span>
+                    <span>
+                      {charge.dueDate
+                        ? `Due ${formatShortDate(charge.dueDate)}`
+                        : 'No due date'}
+                    </span>
                   </p>
                 </div>
 
@@ -298,7 +333,7 @@ export function PayScreen() {
   return (
     <div className="mx-auto w-full max-w-[390px] px-4 pt-4 pb-32">
       <header className="mb-4">
-        <p className="caps-label text-gold/90">{TRIP_DATA.title}</p>
+        <p className="caps-label text-gold/90">{settings.title}</p>
         <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight text-ivory">
           Payments
         </h1>

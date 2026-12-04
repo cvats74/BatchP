@@ -21,17 +21,20 @@ import {
   Utensils,
   Wine,
 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  TRIP_DATA,
   formatShortDate,
   tripRepo,
   useNeonNight,
   useSession,
+  useToast,
+  useTripSettings,
   type Poll,
   type ScheduleIcon,
   type ScheduleItem,
 } from '../data'
+import { notifyRepoError } from '../lib/errors'
+import { usePollingRefresh } from '../lib/usePollingRefresh'
 
 type PlanTab = 'schedule' | 'polls'
 type TripDay = 1 | 2 | 3
@@ -70,10 +73,20 @@ function formatTime(iso: string): string {
   })
 }
 
-function formatClosesIn(closesAtIso: string, nowMs: number): {
+function formatClosesIn(
+  closesAtIso: string | null,
+  isOpen: boolean,
+  nowMs: number,
+): {
   label: string
   closed: boolean
 } {
+  if (!isOpen) {
+    return { label: 'Closed', closed: true }
+  }
+  if (!closesAtIso) {
+    return { label: 'Open', closed: false }
+  }
   const targetMs = new Date(closesAtIso).getTime()
   const diffMs = targetMs - nowMs
   if (diffMs <= 0) {
@@ -111,6 +124,8 @@ function isDay2Night(item: ScheduleItem): boolean {
 export function PlanScreen() {
   const prefersReducedMotion = useReducedMotion()
   const { isLoggedIn, activeGuestId, openLoginSheet } = useSession()
+  const { showToast } = useToast()
+  const settings = useTripSettings()
   const { isNeonNight, toggleNeonNight } = useNeonNight()
 
   const [tab, setTab] = useState<PlanTab>('schedule')
@@ -120,19 +135,39 @@ export function PlanScreen() {
   const [polls, setPolls] = useState<Poll[]>([])
   const [nowMs, setNowMs] = useState(() => Date.now())
 
+  const refreshPlan = useCallback(async () => {
+    const [s, p] = await Promise.all([
+      tripRepo.getSchedule(),
+      tripRepo.getPolls(),
+    ])
+    setSchedule(s)
+    setPolls(p)
+  }, [])
+
   useEffect(() => {
     let active = true
-    void Promise.all([tripRepo.getSchedule(), tripRepo.getPolls()]).then(
-      ([s, p]) => {
+    void Promise.all([tripRepo.getSchedule(), tripRepo.getPolls()])
+      .then(([s, p]) => {
         if (!active) return
         setSchedule(s)
         setPolls(p)
-      },
-    )
+      })
+      .catch((err) => {
+        if (!active) return
+        notifyRepoError(err, { showToast })
+      })
     return () => {
       active = false
     }
-  }, [])
+  }, [isLoggedIn, activeGuestId, showToast])
+
+  usePollingRefresh(async () => {
+    try {
+      await refreshPlan()
+    } catch {
+      // Silent on background refresh
+    }
+  }, 20000)
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 30000)
@@ -140,17 +175,21 @@ export function PlanScreen() {
   }, [])
 
   const isInsideTrip =
-    nowMs >= new Date(TRIP_DATA.departIso).getTime() &&
-    nowMs <= new Date(TRIP_DATA.homeIso).getTime()
+    nowMs >= new Date(settings.departIso).getTime() &&
+    nowMs <= new Date(settings.homeIso).getTime()
 
-  const dayChips = useMemo(
-    () =>
-      DAY_DATES.map(({ day, iso }) => ({
+  const dayChips = useMemo(() => {
+    const baseMs = new Date(settings.departIso).getTime()
+    return DAY_DATES.map(({ day, iso }) => {
+      const targetIso = Number.isNaN(baseMs)
+        ? iso
+        : new Date(baseMs + (day - 1) * 86400000).toISOString()
+      return {
         day,
-        dateLabel: formatShortDate(iso),
-      })),
-    [],
-  )
+        dateLabel: formatShortDate(targetIso),
+      }
+    })
+  }, [settings.departIso])
 
   const dayItems = useMemo(
     () => schedule.filter((item) => item.day === selectedDay),
@@ -175,21 +214,37 @@ export function PlanScreen() {
   }
 
   const handleVote = (poll: Poll, optionId: string) => {
-    const closed = nowMs >= new Date(poll.closesAtIso).getTime()
-    if (closed) return
+    const closed =
+      !poll.isOpen ||
+      (poll.closesAtIso !== null &&
+        nowMs >= new Date(poll.closesAtIso).getTime())
+    if (closed) {
+      showToast('This poll is already closed.', 'info')
+      return
+    }
 
     if (!isLoggedIn || !activeGuestId) {
       openLoginSheet((guest) => {
-        void tripRepo.castVote(poll.id, optionId, guest.id).then((updated) => {
-          setPolls(updated)
-        })
+        void tripRepo
+          .castVote(poll.id, optionId, guest.id)
+          .then((updated) => {
+            setPolls(updated)
+          })
+          .catch((err) => {
+            notifyRepoError(err, { showToast, openLoginSheet })
+          })
       })
       return
     }
 
-    void tripRepo.castVote(poll.id, optionId, activeGuestId).then((updated) => {
-      setPolls(updated)
-    })
+    void tripRepo
+      .castVote(poll.id, optionId, activeGuestId)
+      .then((updated) => {
+        setPolls(updated)
+      })
+      .catch((err) => {
+        notifyRepoError(err, { showToast, openLoginSheet })
+      })
   }
 
   return (
@@ -201,7 +256,7 @@ export function PlanScreen() {
             The Plan
           </h1>
           <p className="mt-1 text-xs text-muted">
-            Three days in {TRIP_DATA.place} · swipe days or vote below.
+            Three days in {settings.place} · swipe days or vote below.
           </p>
         </div>
 
@@ -444,13 +499,13 @@ export function PlanScreen() {
       ) : (
         <section aria-label="Crew polls" className="space-y-4">
           {polls.map((poll, idx) => {
-            const totalVotes = poll.votes.length
-            const myVote =
-              isLoggedIn && activeGuestId
-                ? poll.votes.find((v) => v.guestId === activeGuestId)
-                : undefined
+            const totalVotes = poll.options.reduce(
+              (sum, opt) => sum + opt.votes,
+              0,
+            )
             const { label: timerLabel, closed } = formatClosesIn(
               poll.closesAtIso,
+              poll.isOpen,
               nowMs,
             )
 
@@ -482,12 +537,10 @@ export function PlanScreen() {
 
                 <div className="mt-4 space-y-2.5">
                   {poll.options.map((opt) => {
-                    const count = poll.votes.filter(
-                      (v) => v.optionId === opt.id,
-                    ).length
+                    const count = opt.votes
                     const pct =
                       totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0
-                    const isMine = myVote?.optionId === opt.id
+                    const isMine = isLoggedIn && poll.myOptionId === opt.id
 
                     return (
                       <button

@@ -9,7 +9,7 @@ export interface SessionContextValue {
   prefillCode: string
   toggleDevSession: () => void
   loginWithCode: (code: string) => Promise<Guest | null>
-  logout: () => void
+  logout: () => Promise<void>
   openLoginSheet: (onSuccess?: (guest: Guest) => void) => void
   closeLoginSheet: () => void
   consumePendingLoginCallback: (guest: Guest) => void

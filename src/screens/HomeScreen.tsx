@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion'
 import { ArrowUpRight, Check, MapPin, X } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { CountdownTile } from '../components/CountdownTile'
 import { CrewSheet } from '../components/CrewSheet'
@@ -9,18 +9,21 @@ import { NextUpTile } from '../components/NextUpTile'
 import { Poster } from '../components/Poster'
 import { StaySheet } from '../components/StaySheet'
 import {
-  TRIP_DATA,
   formatShortDate,
   formatStayDates,
   tripRepo,
   useSession,
+  useToast,
+  useTripSettings,
   type Guest,
   type OfficialImage,
   type Photo,
   type RsvpStatus,
   type ScheduleItem,
 } from '../data'
+import { notifyRepoError } from '../lib/errors'
 import { usePerfBudget } from '../lib/perf'
+import { usePollingRefresh } from '../lib/usePollingRefresh'
 
 const RSVP_CONFETTI = [
   { id: 0, x: -44, y: -38, rot: -32, color: '#14B8A6' },
@@ -61,6 +64,8 @@ function RevealTile({
 
 export function HomeScreen() {
   const { activeGuestId, isLoggedIn, openLoginSheet } = useSession()
+  const { showToast } = useToast()
+  const settings = useTripSettings()
   const { isConstrained } = usePerfBudget()
 
   const [guests, setGuests] = useState<Guest[]>([])
@@ -73,27 +78,50 @@ export function HomeScreen() {
   const [crewOpen, setCrewOpen] = useState(false)
   const [rsvpBurstKey, setRsvpBurstKey] = useState(0)
 
-  useEffect(() => {
-    let active = true
-    void Promise.all([
+  const loadHomeData = useCallback(async () => {
+    const [g, s, official, uploads] = await Promise.all([
       tripRepo.getGuests(),
       tripRepo.getSchedule(),
       tripRepo.getOfficialImages(),
       tripRepo.listPhotos(),
-    ]).then(([g, s, official, uploads]) => {
-      if (!active) return
-      setGuests(g)
-      setSchedule(s)
-      setOfficialHighlights(official)
-      setLatestUploads(uploads.slice(0, 6))
-    })
+    ])
+    return { g, s, official, uploads }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    void loadHomeData()
+      .then(({ g, s, official, uploads }) => {
+        if (!active) return
+        setGuests(g)
+        setSchedule(s)
+        setOfficialHighlights(official)
+        setLatestUploads(uploads.slice(0, 6))
+      })
+      .catch((err) => {
+        if (!active) return
+        notifyRepoError(err, { showToast })
+      })
     return () => {
       active = false
     }
-  }, [])
+  }, [loadHomeData, showToast])
 
-  const stayDates = formatStayDates()
-  const rsvpDeadlineLabel = `RSVP by ${formatShortDate(TRIP_DATA.rsvpDeadlineIso)}`
+  usePollingRefresh(async () => {
+    try {
+      const [g, s] = await Promise.all([
+        tripRepo.getGuests(),
+        tripRepo.getSchedule(),
+      ])
+      setGuests(g)
+      setSchedule(s)
+    } catch {
+      // Silent on background refresh
+    }
+  }, 20000)
+
+  const stayDates = formatStayDates(settings.departIso, settings.homeIso)
+  const rsvpDeadlineLabel = `RSVP by ${formatShortDate(settings.rsvpDeadlineIso)}`
 
   const confirmedGuests = guests.filter((g) => g.rsvp === 'in')
   const myGuest =
@@ -105,21 +133,31 @@ export function HomeScreen() {
   const handleRsvp = (status: 'in' | 'out') => {
     if (!isLoggedIn || !activeGuestId) {
       openLoginSheet((guest) => {
-        void tripRepo.updateGuestRsvp(guest.id, status).then((updated) => {
-          setGuests(updated)
-          if (status === 'in' && !isConstrained) {
-            setRsvpBurstKey((k) => k + 1)
-          }
-        })
+        void tripRepo
+          .updateGuestRsvp(guest.id, status)
+          .then((updated) => {
+            setGuests(updated)
+            if (status === 'in' && !isConstrained) {
+              setRsvpBurstKey((k) => k + 1)
+            }
+          })
+          .catch((err) => {
+            notifyRepoError(err, { showToast, openLoginSheet })
+          })
       })
       return
     }
-    void tripRepo.updateGuestRsvp(activeGuestId, status).then((updated) => {
-      setGuests(updated)
-      if (status === 'in' && !isConstrained) {
-        setRsvpBurstKey((k) => k + 1)
-      }
-    })
+    void tripRepo
+      .updateGuestRsvp(activeGuestId, status)
+      .then((updated) => {
+        setGuests(updated)
+        if (status === 'in' && !isConstrained) {
+          setRsvpBurstKey((k) => k + 1)
+        }
+      })
+      .catch((err) => {
+        notifyRepoError(err, { showToast, openLoginSheet })
+      })
   }
 
   return (
@@ -129,7 +167,7 @@ export function HomeScreen() {
 
       {/* Playful classy tagline */}
       <p className="caps-label mt-3 text-center text-[10px] tracking-[0.26em] text-gold/85">
-        The Final Weekend · {TRIP_DATA.place}
+        The Final Weekend · {settings.place}
       </p>
 
       {/* 2-Column Bento Grid (consistent 8px spacing: gap-4 = 16px) */}
@@ -156,11 +194,11 @@ export function HomeScreen() {
 
             <div className="mt-4">
               <h2 className="font-display text-lg leading-tight font-semibold text-ivory">
-                {TRIP_DATA.villaName}
+                {settings.villaName}
               </h2>
               <p className="mt-1.5 flex items-center gap-1 text-xs text-muted">
                 <MapPin size={12} className="shrink-0 text-magenta" />
-                <span className="truncate">{TRIP_DATA.place}</span>
+                <span className="truncate">{settings.place}</span>
               </p>
               <p className="tabular-lining mt-1 text-xs font-medium text-ivory/85">
                 {stayDates}
@@ -205,7 +243,7 @@ export function HomeScreen() {
                 <span className="caps-label text-gold/90">RSVP</span>
                 <span className="tabular-lining text-[11px] font-medium text-teal">
                   {confirmedGuests.length} of{' '}
-                  {guests.length || TRIP_DATA.crewCount} in
+                  {guests.length || settings.crewCount} in
                 </span>
               </div>
 
@@ -285,7 +323,9 @@ export function HomeScreen() {
             <div className="no-scrollbar -mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-1">
               {latestUploads.map((photo) => {
                 const uploader =
-                  guests.find((g) => g.id === photo.guestId)?.name ?? 'Crew'
+                  photo.uploaderName ??
+                  guests.find((g) => g.id === photo.guestId)?.name ??
+                  'Crew'
                 return (
                   <Link
                     key={photo.id}

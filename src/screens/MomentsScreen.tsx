@@ -2,6 +2,8 @@ import { AnimatePresence, motion, type PanInfo } from 'framer-motion'
 import {
   ChevronLeft,
   ChevronRight,
+  Download,
+  Loader2,
   Maximize2,
   Minimize2,
   Plus,
@@ -9,17 +11,21 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { UploadSheet } from '../components/UploadSheet'
 import {
-  TRIP_DATA,
   tripRepo,
   useSession,
+  useToast,
+  useTripSettings,
   type Guest,
   type OfficialImage,
   type Photo,
 } from '../data'
+import { notifyRepoError } from '../lib/errors'
+import { downloadImageAsJpeg } from '../lib/image'
 import { usePerfBudget } from '../lib/perf'
+import { usePollingRefresh } from '../lib/usePollingRefresh'
 
 const SPRING_MOTION = {
   type: 'spring' as const,
@@ -69,7 +75,9 @@ function MomentFullscreenViewer({
   onClose: () => void
 }) {
   const { isConstrained } = usePerfBudget()
+  const { showToast } = useToast()
   const [zoomedIndex, setZoomedIndex] = useState<number | null>(null)
+  const [downloading, setDownloading] = useState(false)
 
   const current = activeIndex !== null ? items[activeIndex] : null
   const zoomed = activeIndex !== null && zoomedIndex === activeIndex
@@ -77,6 +85,29 @@ function MomentFullscreenViewer({
   const toggleZoom = () => {
     if (activeIndex === null) return
     setZoomedIndex((prev) => (prev === activeIndex ? null : activeIndex))
+  }
+
+  const handleDownload = async () => {
+    if (
+      !current ||
+      current.kind !== 'photo' ||
+      activeIndex === null ||
+      downloading
+    ) {
+      return
+    }
+    setDownloading(true)
+    try {
+      const filename = `monty-weekend-${activeIndex + 1}.jpg`
+      const outcome = await downloadImageAsJpeg(current.photo.url, filename)
+      if (outcome === 'downloaded') {
+        showToast(`Saved ${filename}`, 'success')
+      }
+    } catch {
+      showToast('Could not download photo. Please try again.', 'error')
+    } finally {
+      setDownloading(false)
+    }
   }
 
   const handleDragEnd = (
@@ -98,6 +129,7 @@ function MomentFullscreenViewer({
 
   const uploaderName = useMemo(() => {
     if (!current || current.kind !== 'photo') return ''
+    if (current.photo.uploaderName) return current.photo.uploaderName
     const g = guests.find((item) => item.id === current.photo.guestId)
     return g?.name ?? 'Crew member'
   }, [current, guests])
@@ -141,6 +173,22 @@ function MomentFullscreenViewer({
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
+              {current.kind === 'photo' && (
+                <button
+                  type="button"
+                  disabled={downloading}
+                  onClick={() => void handleDownload()}
+                  aria-label="Download photo"
+                  className="flex h-11 w-11 items-center justify-center rounded-full border border-gold/35 bg-white/8 text-ivory disabled:opacity-50"
+                >
+                  {downloading ? (
+                    <Loader2 size={17} className="animate-spin text-cyan" />
+                  ) : (
+                    <Download size={17} />
+                  )}
+                </button>
+              )}
+
               {canDelete && current.kind === 'photo' && (
                 <button
                   type="button"
@@ -279,15 +327,19 @@ function MomentFullscreenViewer({
 
 export function MomentsScreen() {
   const { isLoggedIn, activeGuestId, openLoginSheet } = useSession()
+  const { showToast } = useToast()
+  const settings = useTripSettings()
   const { isConstrained } = usePerfBudget()
 
   const [loading, setLoading] = useState(true)
   const [photos, setPhotos] = useState<Photo[]>([])
   const [officialImages, setOfficialImages] = useState<OfficialImage[]>([])
   const [guests, setGuests] = useState<Guest[]>([])
-  const [viewerIndex, setViewerIndex] = useState<number | null>(null)
+  const [viewerItemId, setViewerItemId] = useState<string | null>(null)
   const [uploadOpen, setUploadOpen] = useState(false)
   const [newBadgeCount, setNewBadgeCount] = useState(0)
+  const knownPhotoIdsRef = useRef<Set<string>>(new Set())
+  const hasLoadedRef = useRef(false)
 
   const refreshWall = useCallback(async () => {
     const [uploaded, official, crew] = await Promise.all([
@@ -295,6 +347,20 @@ export function MomentsScreen() {
       tripRepo.getOfficialImages(),
       tripRepo.getGuests(),
     ])
+    if (hasLoadedRef.current) {
+      let addedCount = 0
+      for (const photo of uploaded) {
+        if (!knownPhotoIdsRef.current.has(photo.id)) {
+          addedCount += 1
+        }
+      }
+      if (addedCount > 0) {
+        setNewBadgeCount((c) => c + addedCount)
+      }
+    } else {
+      hasLoadedRef.current = true
+    }
+    knownPhotoIdsRef.current = new Set(uploaded.map((p) => p.id))
     setPhotos(uploaded)
     setOfficialImages(official)
     setGuests(crew)
@@ -307,17 +373,33 @@ export function MomentsScreen() {
       tripRepo.listPhotos(),
       tripRepo.getOfficialImages(),
       tripRepo.getGuests(),
-    ]).then(([uploaded, official, crew]) => {
-      if (!active) return
-      setPhotos(uploaded)
-      setOfficialImages(official)
-      setGuests(crew)
-      setLoading(false)
-    })
+    ])
+      .then(([uploaded, official, crew]) => {
+        if (!active) return
+        knownPhotoIdsRef.current = new Set(uploaded.map((p) => p.id))
+        hasLoadedRef.current = true
+        setPhotos(uploaded)
+        setOfficialImages(official)
+        setGuests(crew)
+        setLoading(false)
+      })
+      .catch((err) => {
+        if (!active) return
+        setLoading(false)
+        notifyRepoError(err, { showToast })
+      })
     return () => {
       active = false
     }
-  }, [])
+  }, [showToast])
+
+  usePollingRefresh(async () => {
+    try {
+      await refreshWall()
+    } catch {
+      // Silent on background refresh
+    }
+  }, 20000)
 
   const wallItems = useMemo<WallItem[]>(() => {
     const uploadedItems: WallItem[] = photos.map((photo) => ({
@@ -333,6 +415,12 @@ export function MomentsScreen() {
     return [...uploadedItems, ...curatedItems]
   }, [photos, officialImages])
 
+  const viewerIndex = useMemo(() => {
+    if (!viewerItemId) return null
+    const idx = wallItems.findIndex((item) => item.id === viewerItemId)
+    return idx >= 0 ? idx : null
+  }, [wallItems, viewerItemId])
+
   const handleOpenUpload = () => {
     if (!isLoggedIn || !activeGuestId) {
       openLoginSheet(() => {
@@ -344,16 +432,31 @@ export function MomentsScreen() {
   }
 
   const handleUploaded = (added: Photo[]) => {
-    setPhotos((prev) => [...added, ...prev])
+    for (const p of added) {
+      knownPhotoIdsRef.current.add(p.id)
+    }
+    setPhotos((prev) => {
+      const existingIds = new Set(prev.map((p) => p.id))
+      const uniqueAdded = added.filter((p) => !existingIds.has(p.id))
+      return [...uniqueAdded, ...prev]
+    })
     setNewBadgeCount((c) => c + added.length)
   }
 
   const handleDeletePhoto = (photoId: string) => {
     if (!activeGuestId) return
-    void tripRepo.deletePhoto(photoId, activeGuestId).then(() => {
-      setViewerIndex(null)
-      void refreshWall()
-    })
+    void tripRepo
+      .deletePhoto(photoId, activeGuestId)
+      .then(() => {
+        knownPhotoIdsRef.current.delete(photoId)
+        setViewerItemId(null)
+        setPhotos((prev) => prev.filter((p) => p.id !== photoId))
+        showToast('Photo removed.', 'info')
+        void refreshWall()
+      })
+      .catch((err) => {
+        notifyRepoError(err, { showToast, openLoginSheet })
+      })
   }
 
   const isFirstUploadForGuest = useMemo(() => {
@@ -364,13 +467,15 @@ export function MomentsScreen() {
   const renderWallCard = (item: WallItem, idx: number) => {
     if (item.kind === 'photo') {
       const uploader =
-        guests.find((g) => g.id === item.photo.guestId)?.name ?? 'Crew'
+        item.photo.uploaderName ??
+        guests.find((g) => g.id === item.photo.guestId)?.name ??
+        'Crew'
       return (
         <motion.button
           key={item.id}
           type="button"
           layoutId={!isConstrained ? `moment-card-${item.id}` : undefined}
-          onClick={() => setViewerIndex(idx)}
+          onClick={() => setViewerItemId(item.id)}
           initial={isConstrained ? false : { opacity: 0, y: 10 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.1 }}
@@ -409,7 +514,7 @@ export function MomentsScreen() {
         key={item.id}
         type="button"
         layoutId={!isConstrained ? `moment-card-${item.id}` : undefined}
-        onClick={() => setViewerIndex(idx)}
+        onClick={() => setViewerItemId(item.id)}
         initial={isConstrained ? false : { opacity: 0, y: 10 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, amount: 0.1 }}
@@ -442,7 +547,7 @@ export function MomentsScreen() {
     <div className="mx-auto w-full max-w-[390px] px-4 pt-4 pb-32">
       <header className="mb-4 flex items-end justify-between gap-3">
         <div>
-          <p className="caps-label text-gold/90">{TRIP_DATA.villaName}</p>
+          <p className="caps-label text-gold/90">{settings.villaName}</p>
           <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight text-ivory">
             Moments
           </h1>
@@ -573,9 +678,11 @@ export function MomentsScreen() {
         activeIndex={viewerIndex}
         activeGuestId={activeGuestId}
         isLoggedIn={isLoggedIn}
-        onChangeIndex={setViewerIndex}
+        onChangeIndex={(nextIdx) =>
+          setViewerItemId(wallItems[nextIdx]?.id ?? null)
+        }
         onDeletePhoto={handleDeletePhoto}
-        onClose={() => setViewerIndex(null)}
+        onClose={() => setViewerItemId(null)}
       />
     </div>
   )

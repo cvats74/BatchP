@@ -3,6 +3,7 @@ const DISPLAY_MAX_EDGE = 1600
 const THUMB_MAX_EDGE = 480
 const DISPLAY_QUALITY = 0.78
 const THUMB_QUALITY = 0.7
+const DOWNLOAD_JPEG_QUALITY = 0.92
 
 export interface ProcessedImage {
   displayBlob: Blob
@@ -24,11 +25,11 @@ export function formatBytes(bytes: number): string {
   return `${mb.toFixed(1)} MB`
 }
 
-async function decodeBitmap(file: File): Promise<ImageBitmap> {
+async function decodeBitmap(source: Blob): Promise<ImageBitmap> {
   try {
-    return await createImageBitmap(file, { imageOrientation: 'from-image' })
+    return await createImageBitmap(source, { imageOrientation: 'from-image' })
   } catch {
-    return await createImageBitmap(file)
+    return await createImageBitmap(source)
   }
 }
 
@@ -138,4 +139,73 @@ export async function processImageFile(file: File): Promise<ProcessedImage> {
   } finally {
     bitmap.close()
   }
+}
+
+async function convertBlobToJpeg(source: Blob): Promise<Blob> {
+  const bitmap = await decodeBitmap(source)
+  try {
+    const canvas = document.createElement('canvas')
+    canvas.width = bitmap.width
+    canvas.height = bitmap.height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) {
+      throw new Error('Canvas 2D context is unavailable')
+    }
+    ctx.drawImage(bitmap, 0, 0)
+    const jpegBlob = await canvasToBlob(canvas, 'image/jpeg', DOWNLOAD_JPEG_QUALITY)
+    if (!jpegBlob) {
+      throw new Error('Could not encode JPEG image')
+    }
+    return jpegBlob
+  } finally {
+    bitmap.close()
+  }
+}
+
+export async function downloadImageAsJpeg(
+  url: string,
+  filename: string,
+): Promise<'shared' | 'downloaded' | 'cancelled'> {
+  const response = await fetch(
+    url,
+    url.startsWith('blob:') ? undefined : { mode: 'cors' },
+  )
+  if (!response.ok) {
+    throw new Error(`Image fetch failed (${response.status})`)
+  }
+  const srcBlob = await response.blob()
+  const jpegBlob = await convertBlobToJpeg(srcBlob)
+  const file = new File([jpegBlob], filename, { type: 'image/jpeg' })
+
+  if (
+    typeof navigator !== 'undefined' &&
+    typeof navigator.share === 'function' &&
+    typeof navigator.canShare === 'function' &&
+    navigator.canShare({ files: [file] })
+  ) {
+    try {
+      await navigator.share({ files: [file] })
+      return 'shared'
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return 'cancelled'
+      }
+      throw err
+    }
+  }
+
+  const objectUrl = URL.createObjectURL(jpegBlob)
+  try {
+    const link = document.createElement('a')
+    link.href = objectUrl
+    link.download = filename
+    link.rel = 'noopener'
+    link.style.display = 'none'
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+  } finally {
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500)
+  }
+  return 'downloaded'
 }

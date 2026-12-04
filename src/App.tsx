@@ -5,7 +5,14 @@ import { DevSessionBar } from './components/DevSessionBar'
 import { LoginSheet } from './components/LoginSheet'
 import { Poster } from './components/Poster'
 import { TabBar } from './components/TabBar'
-import { SessionProvider, ThemeProvider, useNeonNight, useSession } from './data'
+import {
+  SessionProvider,
+  ThemeProvider,
+  ToastProvider,
+  TripSettingsProvider,
+  useNeonNight,
+  useSession,
+} from './data'
 import { usePerfBudget } from './lib/perf'
 import { HomeScreen } from './screens/HomeScreen'
 import { MomentsScreen } from './screens/MomentsScreen'
@@ -124,13 +131,17 @@ function AppShell() {
 export function App() {
   return (
     <MotionConfig reducedMotion="user">
-      <ThemeProvider>
-        <SessionProvider>
-          <HashRouter>
-            <AppShell />
-          </HashRouter>
-        </SessionProvider>
-      </ThemeProvider>
+      <ToastProvider>
+        <ThemeProvider>
+          <SessionProvider>
+            <TripSettingsProvider>
+              <HashRouter>
+                <AppShell />
+              </HashRouter>
+            </TripSettingsProvider>
+          </SessionProvider>
+        </ThemeProvider>
+      </ToastProvider>
     </MotionConfig>
   )
 }

@@ -6,12 +6,9 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { tripRepo } from './mockRepo'
+import { tripRepo } from './repoClient'
 import { SessionContext, type SessionContextValue } from './sessionContext'
 import type { Guest } from './types'
-
-const STORAGE_GUEST_ID_KEY = 'bachparty.session.guestId.v2'
-const DEV_TOGGLE_GUEST_CODE = 'CREW24K9'
 
 function readUrlCodeParam(): string {
   try {
@@ -36,26 +33,6 @@ function readUrlCodeParam(): string {
   return ''
 }
 
-function loadStoredGuestId(): string | null {
-  try {
-    return window.localStorage.getItem(STORAGE_GUEST_ID_KEY)
-  } catch {
-    return null
-  }
-}
-
-function saveStoredGuestId(guestId: string | null): void {
-  try {
-    if (guestId) {
-      window.localStorage.setItem(STORAGE_GUEST_ID_KEY, guestId)
-    } else {
-      window.localStorage.removeItem(STORAGE_GUEST_ID_KEY)
-    }
-  } catch {
-    // Ignore storage access errors
-  }
-}
-
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [currentGuest, setCurrentGuest] = useState<Guest | null>(null)
   const [prefillCode] = useState<string>(() => readUrlCodeParam())
@@ -65,18 +42,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   )
 
   useEffect(() => {
-    const storedId = loadStoredGuestId()
-    if (!storedId) return
-
     let active = true
-    void tripRepo.getGuests().then((guests) => {
-      if (!active) return
-      const match = guests.find((g) => g.id === storedId) ?? null
-      setCurrentGuest(match)
-      if (!match) {
-        saveStoredGuestId(null)
-      }
-    })
+    void tripRepo
+      .restoreSession()
+      .then((guest) => {
+        if (!active) return
+        setCurrentGuest(guest)
+      })
+      .catch(() => {
+        if (!active) return
+        setCurrentGuest(null)
+      })
     return () => {
       active = false
     }
@@ -87,23 +63,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const guest = await tripRepo.loginWithCode(code)
       if (!guest) return null
       setCurrentGuest(guest)
-      saveStoredGuestId(guest.id)
       return guest
     },
     [],
   )
 
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
+    await tripRepo.logout()
     setCurrentGuest(null)
-    saveStoredGuestId(null)
   }, [])
 
   const toggleDevSession = useCallback(() => {
     if (!import.meta.env.DEV) return
     if (currentGuest) {
-      logout()
+      void logout()
     } else {
-      void loginWithCode(DEV_TOGGLE_GUEST_CODE)
+      void loginWithCode('CREW24K9')
     }
   }, [currentGuest, loginWithCode, logout])
 
