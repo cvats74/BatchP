@@ -38,6 +38,7 @@ async function main() {
   const anonClient = makeClient()
   let testChargeId = null
   let testPollId = null
+  let testScheduleId = null
   let originalTripSetting = null
   let hadTripSetting = false
   let targetGuestId = null
@@ -248,6 +249,69 @@ async function main() {
       }
     }
 
+    // 5d. Insert, update, and delete a test schedule item as admin
+    const { data: schInserted, error: schInsertErr } = await adminClient
+      .from('schedule_items')
+      .insert({
+        day: 1,
+        title: '__smoke_schedule_item__',
+        subtitle: 'Smoke test event',
+        start_at: '2026-12-11T12:00:00+05:30',
+        end_at: '2026-12-11T13:00:00+05:30',
+        location: 'Bhimtal',
+        accent: 'cyan',
+        highlight: false,
+        icon: 'compass',
+        sort_order: 999,
+      })
+      .select('id, title, sort_order')
+      .single()
+
+    if (schInsertErr || !schInserted?.id) {
+      fail(
+        'admin.schedule_items.insert',
+        schInsertErr?.message ?? 'No schedule item returned',
+      )
+    } else {
+      testScheduleId = schInserted.id
+      pass('admin.schedule_items.insert', `id=${testScheduleId}`)
+
+      const { data: schUpdated, error: schUpdateErr } = await adminClient
+        .from('schedule_items')
+        .update({
+          title: '__smoke_schedule_updated__',
+          sort_order: 998,
+        })
+        .eq('id', testScheduleId)
+        .select('id, title, sort_order')
+        .single()
+
+      if (
+        schUpdateErr ||
+        schUpdated?.title !== '__smoke_schedule_updated__' ||
+        schUpdated?.sort_order !== 998
+      ) {
+        fail(
+          'admin.schedule_items.update',
+          schUpdateErr?.message ?? 'Updated values mismatch',
+        )
+      } else {
+        pass('admin.schedule_items.update', 'title & sort_order updated')
+      }
+
+      const { error: schDelErr } = await adminClient
+        .from('schedule_items')
+        .delete()
+        .eq('id', testScheduleId)
+
+      if (schDelErr) {
+        fail('admin.schedule_items.delete', schDelErr.message)
+      } else {
+        testScheduleId = null
+        pass('admin.schedule_items.delete', 'test schedule item deleted')
+      }
+    }
+
     // 6. Confirm anonymous session CANNOT act as admin
     const { data: anonData, error: anonErr } =
       await anonClient.auth.signInAnonymously()
@@ -349,12 +413,37 @@ async function main() {
         'Anonymous session unexpectedly inserted a poll',
       )
     }
+
+    const { data: anonSch, error: anonSchErr } = await anonClient
+      .from('schedule_items')
+      .insert({
+        day: 1,
+        title: '__smoke_anon_schedule__',
+        start_at: '2026-12-11T12:00:00+05:30',
+        sort_order: 1,
+      })
+      .select('id')
+      .maybeSingle()
+    if (anonSchErr) {
+      pass('anon.schedule_items.insert (blocked)', anonSchErr.message)
+    } else {
+      if (anonSch?.id) {
+        await adminClient.from('schedule_items').delete().eq('id', anonSch.id)
+      }
+      fail(
+        'anon.schedule_items.insert (blocked)',
+        'Anonymous session unexpectedly inserted a schedule item',
+      )
+    }
   } finally {
     if (testChargeId) {
       await adminClient.from('charges').delete().eq('id', testChargeId)
     }
     if (testPollId) {
       await adminClient.from('polls').delete().eq('id', testPollId)
+    }
+    if (testScheduleId) {
+      await adminClient.from('schedule_items').delete().eq('id', testScheduleId)
     }
     if (hadTripSetting && originalTripSetting !== null) {
       await adminClient.from('site_settings').upsert(

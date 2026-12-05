@@ -44,3 +44,10 @@
 - [x] `Schedule` tab (`AdminScheduleTab.tsx`): Day 1–3 grouped itinerary with add/edit/delete, `sort_order` up/down reordering, supported icons/accents/highlight toggle, and `"Load defaults from trip.ts"` when empty
 - [x] `Photos` tab (`AdminPhotosTab.tsx`): moderation grid with uploader/date, DB-first delete + `moments` storage cleanup, and `"Download all (ZIP)"` powered by `fflate` (concurrency 4, progress bar, `<uploader>-<n>.<ext>`)
 - [x] Extended `scripts/smoke-admin.mjs` with `site_settings` upsert/restore, test poll insert/delete, and anonymous write-block verification
+
+## Phase 8 — Schedule Portal Modal, Live Calendar Feed & Custom Payment Splitter (Complete)
+- [x] Fixed `AdminScheduleTab` Add/Edit rendering via `createPortal` modal (mobile bottom sheet, desktop centered dialog, `z-[80]`, body scroll lock, Escape/backdrop close, autofocus on Title, and toast error feedback on all validation/repo failures)
+- [x] Extended `scripts/smoke-admin.mjs` with `schedule_items` insert, update, delete, and anonymous write-block checks (all 17 checks passing)
+- [x] Added Vercel serverless function `api/calendar.ics.ts` (plain `fetch` to Supabase REST API with anon key, `Content-Type: text/calendar; charset=utf-8`, RFC 5545 escaping + 75-octet folding, `Asia/Kolkata` `VTIMEZONE`, stable UIDs, optional `?id=` single-event filter)
+- [x] Replaced plain `.ics` download in `StaySheet` and added per-item `"Add"` buttons in `PlanScreen` opening `CalendarSheet` (`Google Calendar` prefilled template + `Apple / Outlook` via `/api/calendar.ics` in prod or browser `.ics` fallback in DEV)
+- [x] Upgraded `AdminPaymentsTab` Split Helper with `"Custom"` audience (searchable guest checklist, `Select all` / `None`, selection counter) and `"Custom amounts"` mode (`Remaining to allocate` counter requiring exact ₹0 match + `"Fill equal"` helper) while keeping `"Groom pays ₹0"` and exact-sum rounding preview

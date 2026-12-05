@@ -2,6 +2,7 @@ import {
   CheckCircle2,
   MessageCircle,
   Plus,
+  Search,
   Split,
   Trash2,
 } from 'lucide-react'
@@ -31,7 +32,8 @@ interface AdminPaymentsTabProps {
   onRequestDeleteTitle: (title: string, count: number) => void
 }
 
-type SplitAudience = 'non_groom' | 'rsvp_in' | 'everyone'
+type SplitAudience = 'non_groom' | 'rsvp_in' | 'everyone' | 'custom'
+type SplitMode = 'equal' | 'custom_amounts'
 
 function computeSplitShares(total: number, count: number): number[] {
   if (count <= 0 || total <= 0 || Number.isNaN(total)) {
@@ -240,7 +242,12 @@ export function AdminPaymentsTab({
   const [splitDueDate, setSplitDueDate] = useState('')
   const [splitAudience, setSplitAudience] =
     useState<SplitAudience>('non_groom')
+  const [splitMode, setSplitMode] = useState<SplitMode>('equal')
   const [groomPaysZero, setGroomPaysZero] = useState(true)
+  const [customSelectedIds, setCustomSelectedIds] = useState<string[]>([])
+  const [customInitDone, setCustomInitDone] = useState(false)
+  const [guestSearch, setGuestSearch] = useState('')
+  const [customAmounts, setCustomAmounts] = useState<Record<string, string>>({})
   const [creatingSplit, setCreatingSplit] = useState(false)
 
   // Single charge state
@@ -338,11 +345,30 @@ export function AdminPaymentsTab({
     return map
   }, [guests, charges])
 
+  const customSelectedSet = useMemo(
+    () => new Set(customSelectedIds),
+    [customSelectedIds],
+  )
+
+  const filteredCustomGuests = useMemo(() => {
+    const q = guestSearch.trim().toLowerCase()
+    if (!q) return guests
+    return guests.filter(
+      (g) =>
+        g.name.toLowerCase().includes(q) ||
+        g.nickname.toLowerCase().includes(q),
+    )
+  }, [guests, guestSearch])
+
   const splitPreview = useMemo(() => {
     const totalNum = Number(splitTotal)
+    const validTotal = !Number.isNaN(totalNum) && totalNum > 0
+    const totalPaise = validTotal ? Math.round(totalNum * 100) : 0
+
     const eligible = guests.filter((g) => {
       if (splitAudience === 'non_groom') return g.role !== 'groom'
       if (splitAudience === 'rsvp_in') return g.rsvp === 'in'
+      if (splitAudience === 'custom') return customSelectedSet.has(g.id)
       return true
     })
 
@@ -351,6 +377,46 @@ export function AdminPaymentsTab({
       : eligible
     const excludedGroom =
       groomPaysZero && eligible.some((g) => g.role === 'groom')
+
+    if (splitMode === 'custom_amounts') {
+      let allocatedPaise = 0
+      let hasInvalidAmount = false
+
+      const rows = payingGuests.map((guest) => {
+        const raw = (customAmounts[guest.id] ?? '').trim()
+        if (!raw) {
+          return { guest, amount: 0 }
+        }
+        const parsed = Number(raw)
+        if (Number.isNaN(parsed) || parsed < 0) {
+          hasInvalidAmount = true
+          return { guest, amount: 0 }
+        }
+        const paise = Math.round(parsed * 100)
+        allocatedPaise += paise
+        return { guest, amount: paise / 100 }
+      })
+
+      const remainingPaise = totalPaise - allocatedPaise
+      const sum = allocatedPaise / 100
+
+      return {
+        eligibleCount: eligible.length,
+        rows,
+        excludedGroom,
+        validTotal,
+        sum,
+        remainingRupees: remainingPaise / 100,
+        remainingPaise,
+        hasInvalidAmount,
+        canCreate:
+          Boolean(splitTitle.trim()) &&
+          validTotal &&
+          payingGuests.length > 0 &&
+          !hasInvalidAmount &&
+          remainingPaise === 0,
+      }
+    }
 
     const shares = computeSplitShares(totalNum, payingGuests.length)
     const rows = payingGuests.map((guest, idx) => ({
@@ -361,12 +427,27 @@ export function AdminPaymentsTab({
       Math.round(rows.reduce((acc, item) => acc + item.amount, 0) * 100) / 100
 
     return {
+      eligibleCount: eligible.length,
       rows,
       excludedGroom,
-      validTotal: !Number.isNaN(totalNum) && totalNum > 0,
+      validTotal,
       sum,
+      remainingRupees: 0,
+      remainingPaise: 0,
+      hasInvalidAmount: false,
+      canCreate:
+        Boolean(splitTitle.trim()) && validTotal && payingGuests.length > 0,
     }
-  }, [guests, splitTotal, splitAudience, groomPaysZero])
+  }, [
+    guests,
+    splitTitle,
+    splitTotal,
+    splitAudience,
+    splitMode,
+    groomPaysZero,
+    customSelectedSet,
+    customAmounts,
+  ])
 
   const handleUpdateCharge = async (
     chargeId: string,
@@ -389,14 +470,52 @@ export function AdminPaymentsTab({
     }
   }
 
+  const handleAudienceChange = (next: SplitAudience) => {
+    setSplitAudience(next)
+    if (next === 'custom' && !customInitDone) {
+      setCustomSelectedIds(guests.map((g) => g.id))
+      setCustomInitDone(true)
+    }
+  }
+
+  const toggleCustomGuest = (guestId: string) => {
+    setCustomSelectedIds((prev) =>
+      prev.includes(guestId)
+        ? prev.filter((id) => id !== guestId)
+        : [...prev, guestId],
+    )
+  }
+
+  const handleSelectAllCustom = () => {
+    const visibleIds = filteredCustomGuests.map((g) => g.id)
+    setCustomSelectedIds((prev) => Array.from(new Set([...prev, ...visibleIds])))
+  }
+
+  const handleSelectNoneCustom = () => {
+    if (!guestSearch.trim()) {
+      setCustomSelectedIds([])
+      return
+    }
+    const visibleSet = new Set(filteredCustomGuests.map((g) => g.id))
+    setCustomSelectedIds((prev) => prev.filter((id) => !visibleSet.has(id)))
+  }
+
+  const handlePrefillEqualAmounts = () => {
+    const totalNum = Number(splitTotal)
+    if (Number.isNaN(totalNum) || totalNum <= 0 || splitPreview.rows.length === 0) {
+      return
+    }
+    const shares = computeSplitShares(totalNum, splitPreview.rows.length)
+    const nextMap: Record<string, string> = { ...customAmounts }
+    splitPreview.rows.forEach(({ guest }, idx) => {
+      nextMap[guest.id] = String(shares[idx] ?? 0)
+    })
+    setCustomAmounts(nextMap)
+  }
+
   const handleCreateSplit = async (e: FormEvent) => {
     e.preventDefault()
-    if (
-      creatingSplit ||
-      !splitTitle.trim() ||
-      !splitPreview.validTotal ||
-      splitPreview.rows.length === 0
-    ) {
+    if (creatingSplit || !splitPreview.canCreate) {
       return
     }
 
@@ -420,6 +539,8 @@ export function AdminPaymentsTab({
       setSplitTitle('')
       setSplitTotal('')
       setSplitDueDate('')
+      setCustomAmounts({})
+      setGuestSearch('')
       setSplitOpen(false)
     } catch (err) {
       showToast(mapRpcError(err, 'Unable to create split charges.').message, 'error')
@@ -645,26 +766,213 @@ export function AdminPaymentsTab({
               <select
                 value={splitAudience}
                 onChange={(e) =>
-                  setSplitAudience(e.target.value as SplitAudience)
+                  handleAudienceChange(e.target.value as SplitAudience)
                 }
                 className="min-h-[44px] w-full rounded-xl border border-gold/30 bg-bg2 px-3 text-base text-ivory focus:border-cyan focus:outline-none"
               >
                 <option value="non_groom">All except groom</option>
                 <option value="rsvp_in">Only RSVP In</option>
                 <option value="everyone">Everyone</option>
+                <option value="custom">Custom</option>
               </select>
             </label>
           </div>
 
-          <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-2.5 text-xs text-ivory">
-            <input
-              type="checkbox"
-              checked={groomPaysZero}
-              onChange={(e) => setGroomPaysZero(e.target.checked)}
-              className="h-4 w-4 accent-[#22D3EE]"
-            />
-            <span>Groom pays ₹0</span>
-          </label>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex rounded-xl border border-gold/30 bg-bg/70 p-1">
+              {(
+                [
+                  { id: 'equal', label: 'Equal among selected' },
+                  { id: 'custom_amounts', label: 'Custom amounts' },
+                ] as const
+              ).map(({ id, label }) => {
+                const active = splitMode === id
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setSplitMode(id)}
+                    aria-pressed={active}
+                    className={`min-h-[38px] rounded-lg px-3 text-xs font-medium transition-colors ${
+                      active
+                        ? 'border border-cyan/45 bg-cyan/18 text-ivory'
+                        : 'text-muted hover:text-ivory'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                )
+              })}
+            </div>
+
+            <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-2.5 text-xs text-ivory">
+              <input
+                type="checkbox"
+                checked={groomPaysZero}
+                onChange={(e) => setGroomPaysZero(e.target.checked)}
+                className="h-4 w-4 accent-[#22D3EE]"
+              />
+              <span>Groom pays ₹0</span>
+            </label>
+          </div>
+
+          {/* Custom guest checklist */}
+          {splitAudience === 'custom' && (
+            <div className="space-y-2.5 rounded-xl border border-gold/25 bg-bg/60 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="caps-label text-cyan">
+                  Select guests ({customSelectedSet.size} of {guests.length}{' '}
+                  selected)
+                </p>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleSelectAllCustom}
+                    className="min-h-[34px] rounded-lg border border-gold/30 bg-white/5 px-2.5 text-[11px] font-medium text-ivory hover:bg-white/10"
+                  >
+                    Select all
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSelectNoneCustom}
+                    className="min-h-[34px] rounded-lg border border-gold/30 bg-white/5 px-2.5 text-[11px] font-medium text-muted hover:text-ivory"
+                  >
+                    None
+                  </button>
+                </div>
+              </div>
+
+              <label className="relative block">
+                <span className="sr-only">Filter guests</span>
+                <Search
+                  size={14}
+                  className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted"
+                />
+                <input
+                  type="text"
+                  value={guestSearch}
+                  onChange={(e) => setGuestSearch(e.target.value)}
+                  placeholder="Search crew..."
+                  className="min-h-[40px] w-full rounded-xl border border-white/15 bg-bg2/80 py-1 pr-3 pl-9 text-base text-ivory placeholder:text-muted/50 focus:border-cyan focus:outline-none md:text-xs"
+                />
+              </label>
+
+              {filteredCustomGuests.length === 0 ? (
+                <p className="py-2 text-center text-xs text-muted">
+                  No guests match &ldquo;{guestSearch}&rdquo;.
+                </p>
+              ) : (
+                <div className="grid max-h-56 grid-cols-1 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
+                  {filteredCustomGuests.map((guest) => {
+                    const checked = customSelectedSet.has(guest.id)
+                    const isGroomZero = groomPaysZero && guest.role === 'groom'
+                    return (
+                      <label
+                        key={guest.id}
+                        className={`flex min-h-[42px] cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-xs transition-colors ${
+                          checked
+                            ? 'border-cyan/45 bg-cyan/12 text-ivory'
+                            : 'border-white/12 bg-white/[0.03] text-muted hover:text-ivory'
+                        }`}
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleCustomGuest(guest.id)}
+                            className="h-4 w-4 shrink-0 accent-[#22D3EE]"
+                          />
+                          <span className="truncate font-medium">
+                            {guest.name}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-[10px] uppercase text-muted">
+                          {isGroomZero ? '₹0 groom' : guest.rsvp}
+                        </span>
+                      </label>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Custom per-guest amounts editor */}
+          {splitMode === 'custom_amounts' && (
+            <div className="space-y-2.5 rounded-xl border border-gold/25 bg-bg/60 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="caps-label text-gold">Custom amounts</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {splitPreview.validTotal && splitPreview.rows.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handlePrefillEqualAmounts}
+                      className="min-h-[32px] rounded-lg border border-gold/30 bg-white/5 px-2.5 text-[11px] text-cyan hover:bg-white/10"
+                    >
+                      Fill equal
+                    </button>
+                  )}
+                  <span
+                    className={`tabular-lining rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                      !splitPreview.validTotal
+                        ? 'border-white/20 bg-white/5 text-muted'
+                        : splitPreview.remainingPaise === 0
+                          ? 'border-teal/55 bg-teal/15 text-teal'
+                          : splitPreview.remainingPaise > 0
+                            ? 'border-gold/50 bg-gold/12 text-gold'
+                            : 'border-coral/55 bg-coral/15 text-coral'
+                    }`}
+                  >
+                    {!splitPreview.validTotal
+                      ? 'Enter total to allocate'
+                      : splitPreview.remainingPaise === 0
+                        ? 'Remaining to allocate: ₹0'
+                        : splitPreview.remainingPaise > 0
+                          ? `Remaining to allocate: ${formatInr(splitPreview.remainingRupees)}`
+                          : `Over-allocated by ${formatInr(Math.abs(splitPreview.remainingRupees))}`}
+                  </span>
+                </div>
+              </div>
+
+              {splitPreview.rows.length === 0 ? (
+                <p className="text-xs text-muted">
+                  Select at least one paying guest above.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {splitPreview.rows.map(({ guest }) => (
+                    <label
+                      key={guest.id}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-white/12 bg-bg2/70 px-3 py-1.5"
+                    >
+                      <span className="truncate text-xs font-medium text-ivory">
+                        {guest.name}
+                      </span>
+                      <div className="relative w-28 shrink-0">
+                        <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-xs text-muted">
+                          ₹
+                        </span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={customAmounts[guest.id] ?? ''}
+                          onChange={(e) =>
+                            setCustomAmounts((prev) => ({
+                              ...prev,
+                              [guest.id]: e.target.value,
+                            }))
+                          }
+                          placeholder="0"
+                          className="tabular-lining min-h-[38px] w-full rounded-lg border border-gold/25 bg-bg/80 py-1 pr-2 pl-6 text-right text-base font-medium text-ivory focus:border-cyan focus:outline-none md:text-xs"
+                        />
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Live preview */}
           <div className="rounded-xl border border-gold/25 bg-bg/65 p-3">
@@ -715,12 +1023,7 @@ export function AdminPaymentsTab({
             </button>
             <button
               type="submit"
-              disabled={
-                creatingSplit ||
-                !splitTitle.trim() ||
-                !splitPreview.validTotal ||
-                splitPreview.rows.length === 0
-              }
+              disabled={creatingSplit || !splitPreview.canCreate}
               className="min-h-[44px] rounded-xl border border-cyan/55 bg-cyan/20 px-4 text-xs font-semibold text-ivory hover:bg-cyan/28 disabled:opacity-45"
             >
               {creatingSplit

@@ -1,11 +1,11 @@
-This file is a merged representation of the entire codebase, combined into a single document by Repomix.
+This file is a merged representation of a subset of the codebase, containing files not matching ignore patterns, combined into a single document by Repomix.
 The content has been processed where content has been compressed (code blocks are separated by ⋮---- delimiter).
 
 <file_summary>
 This section contains a summary of this file.
 
 <purpose>
-This file contains a packed representation of the entire repository's contents.
+This file contains a packed representation of a subset of the repository's contents that is considered the most important context.
 It is designed to be easily consumable by AI systems for analysis, code review,
 or other automated processes.
 </purpose>
@@ -33,6 +33,7 @@ The content is organized as follows:
 <notes>
 - Some files may have been excluded based on .gitignore rules and Repomix's configuration
 - Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
+- Files matching these patterns are excluded: package-lock.json, yarn.lock, pnpm-lock.yaml
 - Files matching patterns in .gitignore are excluded
 - Files matching default ignore patterns are excluded
 - Content has been compressed - code blocks are separated by ⋮---- delimiter
@@ -47,8 +48,22 @@ public/
     official/
       README.md
   favicon.svg
+scripts/
+  smoke-admin.mjs
+  smoke-photos.mjs
+  smoke.mjs
 src/
   components/
+    admin/
+      AdminDetailsTab.tsx
+      AdminGuestsTab.tsx
+      AdminPaymentsTab.tsx
+      AdminPhotosTab.tsx
+      AdminPollsTab.tsx
+      AdminRsvpsTab.tsx
+      AdminScheduleTab.tsx
+      adminUtils.ts
+      ConfirmDialog.tsx
     CountdownTile.tsx
     CrewSheet.tsx
     CrewTile.tsx
@@ -60,20 +75,32 @@ src/
     TabBar.tsx
     UploadSheet.tsx
   data/
+    adminRepo.ts
     index.ts
+    mockData.ts
     mockRepo.ts
     photoStore.ts
     repo.ts
+    repoClient.ts
     session.tsx
     sessionContext.ts
+    supabaseRepo.ts
     theme.tsx
     themeContext.ts
+    toast.tsx
+    toastContext.ts
     trip.ts
+    tripSettings.tsx
+    tripSettingsContext.ts
     types.ts
   lib/
+    errors.ts
     image.ts
     perf.ts
+    supabase.ts
+    usePollingRefresh.ts
   screens/
+    AdminScreen.tsx
     HomeScreen.tsx
     MomentsScreen.tsx
     PayScreen.tsx
@@ -81,8 +108,12 @@ src/
   App.tsx
   index.css
   main.tsx
+Supabase/
+  schema.sql
+  seed_schedule.sql
+  seed.sql
+.env.example
 .gitignore
-BatchP.zip
 eslint.config.js
 GEMINI.md
 index.html
@@ -115,68 +146,530 @@ Place curated high-resolution trip highlights in this folder (`public/media/offi
 <svg xmlns="http://www.w3.org/2000/svg" width="48" height="46" fill="none" viewBox="0 0 48 46"><path fill="#863bff" d="M25.946 44.938c-.664.845-2.021.375-2.021-.698V33.937a2.26 2.26 0 0 0-2.262-2.262H10.287c-.92 0-1.456-1.04-.92-1.788l7.48-10.471c1.07-1.497 0-3.578-1.842-3.578H1.237c-.92 0-1.456-1.04-.92-1.788L10.013.474c.214-.297.556-.474.92-.474h28.894c.92 0 1.456 1.04.92 1.788l-7.48 10.471c-1.07 1.498 0 3.579 1.842 3.579h11.377c.943 0 1.473 1.088.89 1.83L25.947 44.94z" style="fill:#863bff;fill:color(display-p3 .5252 .23 1);fill-opacity:1"/><mask id="a" width="48" height="46" x="0" y="0" maskUnits="userSpaceOnUse" style="mask-type:alpha"><path fill="#000" d="M25.842 44.938c-.664.844-2.021.375-2.021-.698V33.937a2.26 2.26 0 0 0-2.262-2.262H10.183c-.92 0-1.456-1.04-.92-1.788l7.48-10.471c1.07-1.498 0-3.579-1.842-3.579H1.133c-.92 0-1.456-1.04-.92-1.787L9.91.473c.214-.297.556-.474.92-.474h28.894c.92 0 1.456 1.04.92 1.788l-7.48 10.471c-1.07 1.498 0 3.578 1.842 3.578h11.377c.943 0 1.473 1.088.89 1.832L25.843 44.94z" style="fill:#000;fill-opacity:1"/></mask><g mask="url(#a)"><g filter="url(#b)"><ellipse cx="5.508" cy="14.704" fill="#ede6ff" rx="5.508" ry="14.704" style="fill:#ede6ff;fill:color(display-p3 .9275 .9033 1);fill-opacity:1" transform="matrix(.00324 1 1 -.00324 -4.47 31.516)"/></g><g filter="url(#c)"><ellipse cx="10.399" cy="29.851" fill="#ede6ff" rx="10.399" ry="29.851" style="fill:#ede6ff;fill:color(display-p3 .9275 .9033 1);fill-opacity:1" transform="matrix(.00324 1 1 -.00324 -39.328 7.883)"/></g><g filter="url(#d)"><ellipse cx="5.508" cy="30.487" fill="#7e14ff" rx="5.508" ry="30.487" style="fill:#7e14ff;fill:color(display-p3 .4922 .0767 1);fill-opacity:1" transform="rotate(89.814 -25.913 -14.639)scale(1 -1)"/></g><g filter="url(#e)"><ellipse cx="5.508" cy="30.599" fill="#7e14ff" rx="5.508" ry="30.599" style="fill:#7e14ff;fill:color(display-p3 .4922 .0767 1);fill-opacity:1" transform="rotate(89.814 -32.644 -3.334)scale(1 -1)"/></g><g filter="url(#f)"><ellipse cx="5.508" cy="30.599" fill="#7e14ff" rx="5.508" ry="30.599" style="fill:#7e14ff;fill:color(display-p3 .4922 .0767 1);fill-opacity:1" transform="matrix(.00324 1 1 -.00324 -34.34 30.47)"/></g><g filter="url(#g)"><ellipse cx="14.072" cy="22.078" fill="#ede6ff" rx="14.072" ry="22.078" style="fill:#ede6ff;fill:color(display-p3 .9275 .9033 1);fill-opacity:1" transform="rotate(93.35 24.506 48.493)scale(-1 1)"/></g><g filter="url(#h)"><ellipse cx="3.47" cy="21.501" fill="#7e14ff" rx="3.47" ry="21.501" style="fill:#7e14ff;fill:color(display-p3 .4922 .0767 1);fill-opacity:1" transform="rotate(89.009 28.708 47.59)scale(-1 1)"/></g><g filter="url(#i)"><ellipse cx="3.47" cy="21.501" fill="#7e14ff" rx="3.47" ry="21.501" style="fill:#7e14ff;fill:color(display-p3 .4922 .0767 1);fill-opacity:1" transform="rotate(89.009 28.708 47.59)scale(-1 1)"/></g><g filter="url(#j)"><ellipse cx=".387" cy="8.972" fill="#7e14ff" rx="4.407" ry="29.108" style="fill:#7e14ff;fill:color(display-p3 .4922 .0767 1);fill-opacity:1" transform="rotate(39.51 .387 8.972)"/></g><g filter="url(#k)"><ellipse cx="47.523" cy="-6.092" fill="#7e14ff" rx="4.407" ry="29.108" style="fill:#7e14ff;fill:color(display-p3 .4922 .0767 1);fill-opacity:1" transform="rotate(37.892 47.523 -6.092)"/></g><g filter="url(#l)"><ellipse cx="41.412" cy="6.333" fill="#47bfff" rx="5.971" ry="9.665" style="fill:#47bfff;fill:color(display-p3 .2799 .748 1);fill-opacity:1" transform="rotate(37.892 41.412 6.333)"/></g><g filter="url(#m)"><ellipse cx="-1.879" cy="38.332" fill="#7e14ff" rx="4.407" ry="29.108" style="fill:#7e14ff;fill:color(display-p3 .4922 .0767 1);fill-opacity:1" transform="rotate(37.892 -1.88 38.332)"/></g><g filter="url(#n)"><ellipse cx="-1.879" cy="38.332" fill="#7e14ff" rx="4.407" ry="29.108" style="fill:#7e14ff;fill:color(display-p3 .4922 .0767 1);fill-opacity:1" transform="rotate(37.892 -1.88 38.332)"/></g><g filter="url(#o)"><ellipse cx="35.651" cy="29.907" fill="#7e14ff" rx="4.407" ry="29.108" style="fill:#7e14ff;fill:color(display-p3 .4922 .0767 1);fill-opacity:1" transform="rotate(37.892 35.651 29.907)"/></g><g filter="url(#p)"><ellipse cx="38.418" cy="32.4" fill="#47bfff" rx="5.971" ry="15.297" style="fill:#47bfff;fill:color(display-p3 .2799 .748 1);fill-opacity:1" transform="rotate(37.892 38.418 32.4)"/></g></g><defs><filter id="b" width="60.045" height="41.654" x="-19.77" y="16.149" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="7.659"/></filter><filter id="c" width="90.34" height="51.437" x="-54.613" y="-7.533" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="7.659"/></filter><filter id="d" width="79.355" height="29.4" x="-49.64" y="2.03" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="4.596"/></filter><filter id="e" width="79.579" height="29.4" x="-45.045" y="20.029" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="4.596"/></filter><filter id="f" width="79.579" height="29.4" x="-43.513" y="21.178" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="4.596"/></filter><filter id="g" width="74.749" height="58.852" x="15.756" y="-17.901" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="7.659"/></filter><filter id="h" width="61.377" height="25.362" x="23.548" y="2.284" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="4.596"/></filter><filter id="i" width="61.377" height="25.362" x="23.548" y="2.284" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="4.596"/></filter><filter id="j" width="56.045" height="63.649" x="-27.636" y="-22.853" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="4.596"/></filter><filter id="k" width="54.814" height="64.646" x="20.116" y="-38.415" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="4.596"/></filter><filter id="l" width="33.541" height="35.313" x="24.641" y="-11.323" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="4.596"/></filter><filter id="m" width="54.814" height="64.646" x="-29.286" y="6.009" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="4.596"/></filter><filter id="n" width="54.814" height="64.646" x="-29.286" y="6.009" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="4.596"/></filter><filter id="o" width="54.814" height="64.646" x="8.244" y="-2.416" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="4.596"/></filter><filter id="p" width="39.409" height="43.623" x="18.713" y="10.588" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17158" stdDeviation="4.596"/></filter></defs></svg>
 </file>
 
-<file path="src/components/CrewSheet.tsx">
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { RotateCw, X } from 'lucide-react'
+<file path="scripts/smoke-photos.mjs">
+function pass(name, detail = '')
+⋮----
+function fail(name, detail = '')
+⋮----
+/**
+ * Generates a minimal valid 1x1 grayscale JPEG byte buffer without external deps.
+ */
+function createTinyJpegBuffer()
+⋮----
+// SOI
+⋮----
+// APP0 (JFIF)
+⋮----
+// DQT
+⋮----
+// SOF0 (1x1, 8-bit, 1 component)
+⋮----
+// DHT (DC)
+⋮----
+// DHT (AC)
+⋮----
+// SOS
+⋮----
+// Entropy-coded data (DC=0, AC=EOB, padded)
+⋮----
+// EOI
+⋮----
+async function main()
+⋮----
+// 1. Anonymous sign-in
+⋮----
+// 2. Claim guest using invite code argument
+⋮----
+// 3. Verify uploading to ANOTHER guest's folder fails
+⋮----
+// 4. Upload display and thumb JPEGs to own guest folder
+⋮----
+// 5. Register photo via add_photo RPC
+⋮----
+// 6. List photos ordered by created_at desc with crew_public(name) join
+⋮----
+// 7. Delete photo row first, then remove storage objects
+⋮----
+// Best-effort cleanup if something failed mid-run
+</file>
+
+<file path="scripts/smoke.mjs">
+function pass(name, detail = '')
+⋮----
+function fail(name, detail = '')
+⋮----
+async function main()
+⋮----
+// 1. Anonymous sign-in
+⋮----
+// 2. Read crew_public (expects rows without invite_code)
+⋮----
+// 3. Read guests before claim (expects empty array due to RLS)
+⋮----
+// 4. Read charges before claim (expects empty array due to RLS)
+⋮----
+// 5. Read site_settings
+⋮----
+// 6. Optional invite code verification: claim_guest + get_me + own charges
+</file>
+
+<file path="src/components/admin/AdminDetailsTab.tsx">
+import { Globe, KeyRound, Save } from 'lucide-react'
+import { useState, type FormEvent } from 'react'
+import { useToast, useTripSettingsRefresh } from '../../data'
+import {
+  adminRepo,
+  type AdminTripDetailsPayload,
+  type AdminTripPrivateDetails,
+  type AdminTripPublicDetails,
+} from '../../data/adminRepo'
+import { mapRpcError } from '../../lib/errors'
+import { isoToIstLocalInput, istLocalInputToIso } from './adminUtils'
+⋮----
+interface AdminDetailsTabProps {
+  details: AdminTripDetailsPayload
+  onDetailsChange: (next: AdminTripDetailsPayload) => void
+}
+⋮----
+function validateOptionalHttpUrl(value: string, label: string): string | null
+⋮----
+function validateOptionalPhone(value: string, label: string): string | null
+⋮----
+export function AdminDetailsTab({
+  details,
+  onDetailsChange,
+}: AdminDetailsTabProps)
+⋮----
+const handleSavePublic = async (e: FormEvent) =>
+⋮----
+const handleSavePrivate = async (e: FormEvent) =>
+⋮----
+const updateTimestampField = (
+    key:
+      | 'depart_at'
+      | 'arrive_at'
+      | 'leave_at'
+      | 'home_at'
+      | 'rsvp_deadline',
+    localVal: string,
+  ) =>
+⋮----
+{/* Public settings: site_settings 'trip' */}
+⋮----
+onSubmit={(e) =>
+⋮----
+onChange={(e) =>
+⋮----
+{/* Private settings: member_settings 'trip_private' */}
+</file>
+
+<file path="src/components/admin/AdminGuestsTab.tsx">
+import {
+  Check,
+  Copy,
+  MessageCircle,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+  X,
+} from 'lucide-react'
+import { useState, type FormEvent } from 'react'
+import { useToast } from '../../data'
+import {
+  adminRepo,
+  type AdminGuest,
+  type GuestWriteInput,
+} from '../../data/adminRepo'
+import type { AccentToken, RsvpStatus } from '../../data/types'
+import { mapRpcError } from '../../lib/errors'
+import {
+  ACCENT_DOT_CLASS,
+  ACCENT_OPTIONS,
+  ROLE_OPTIONS,
+  RSVP_OPTIONS,
+  RSVP_STYLE,
+  buildInviteLink,
+  copyTextToClipboard,
+  openWhatsAppWithText,
+} from './adminUtils'
+⋮----
+interface AdminGuestsTabProps {
+  guests: AdminGuest[]
+  villaName: string
+  place: string
+  onGuestsChange: (next: AdminGuest[]) => void
+  onRequestDeleteGuest: (guest: AdminGuest) => void
+}
+⋮----
+const openAdd = () =>
+⋮----
+const openEdit = (guest: AdminGuest) =>
+⋮----
+const closeForm = () =>
+⋮----
+const handleSubmit = async (e: FormEvent) =>
+⋮----
+const handleRegenerateCode = async (guest: AdminGuest) =>
+⋮----
+const handleCopyInviteLink = async (guest: AdminGuest) =>
+⋮----
+const handleCopyAllLinks = async () =>
+⋮----
+const handleWhatsApp = (guest: AdminGuest) =>
+⋮----
+onClick=
+⋮----
+onSubmit=
+⋮----
+onChange=
+⋮----
+{/* Mobile cards (< 768px) */}
+⋮----
+{/* Desktop table (>= 768px) */}
+</file>
+
+<file path="src/components/admin/AdminPaymentsTab.tsx">
+import {
+  CheckCircle2,
+  MessageCircle,
+  Plus,
+  Split,
+  Trash2,
+} from 'lucide-react'
+import { useMemo, useState, type FormEvent } from 'react'
+import { formatShortDate, useToast } from '../../data'
+import {
+  adminRepo,
+  type AdminCharge,
+  type AdminGuest,
+  type CreateChargeInput,
+  type UpdateChargeInput,
+} from '../../data/adminRepo'
+import type { ChargeStatus } from '../../data/types'
+import { mapRpcError } from '../../lib/errors'
+import {
+  CHARGE_STATUS_STYLE,
+  buildAppPayLink,
+  formatInr,
+  openWhatsAppWithText,
+} from './adminUtils'
+⋮----
+interface AdminPaymentsTabProps {
+  guests: AdminGuest[]
+  charges: AdminCharge[]
+  onChargesChange: (next: AdminCharge[]) => void
+  onRequestDeleteCharge: (charge: AdminCharge) => void
+  onRequestDeleteTitle: (title: string, count: number) => void
+}
+⋮----
+type SplitAudience = 'non_groom' | 'rsvp_in' | 'everyone'
+⋮----
+function computeSplitShares(total: number, count: number): number[]
+⋮----
+interface ChargeCellEditorProps {
+  charge: AdminCharge
+  busy: boolean
+  showTitle?: boolean
+  onUpdate: (chargeId: string, patch: UpdateChargeInput) => Promise<void>
+  onDelete: (charge: AdminCharge) => void
+}
+⋮----
+const commitAmount = () =>
+⋮----
+const commitNote = () =>
+⋮----
+// Split helper state
+⋮----
+// Single charge state
+⋮----
+const handleUpdateCharge = async (
+    chargeId: string,
+    patch: UpdateChargeInput,
+  ) =>
+⋮----
+const handleCreateSplit = async (e: FormEvent) =>
+⋮----
+const handleCreateSingle = async (e: FormEvent) =>
+⋮----
+const handleRemind = (
+    guest: AdminGuest,
+    outstanding: number,
+    nearestDue: string | null,
+  ) =>
+⋮----
+{/* Summary totals */}
+⋮----
+{/* One-tap confirm banner for marked_paid rows */}
+⋮----
+{/* Action buttons for Split Helper & Single Charge */}
+⋮----
+{/* Split helper form */}
+⋮----
+onSubmit=
+⋮----
+onChange=
+⋮----
+{/* Live preview */}
+⋮----
+{/* Single charge form */}
+⋮----
+{/* Column totals & bulk delete bar for mobile */}
+⋮----
+{/* Mobile guest payment cards (< 768px) */}
+⋮----
+Total {formatInr(total)} ·
+⋮----
+handleRemind(guest, outstanding, nearestDue)
+⋮----
+{/* Desktop matrix table (>= 768px) */}
+⋮----
+Col total:
+</file>
+
+<file path="src/components/admin/AdminPhotosTab.tsx">
+import { zip, type Zippable } from 'fflate'
+import { Download, Loader2, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { TRIP_DATA, type AccentToken, type Guest, type RsvpStatus } from '../data'
+import { useToast } from '../../data'
+import type { AdminPhoto } from '../../data/adminRepo'
+import { formatIstDateTime } from './adminUtils'
 ⋮----
-interface CrewSheetProps {
-  open: boolean
-  guests: Guest[]
-  onClose: () => void
+interface AdminPhotosTabProps {
+  photos: AdminPhoto[]
+  onRequestDeletePhoto: (photo: AdminPhoto) => void
 }
 ⋮----
-{/* Front */}
+function slugifyUploader(name: string): string
 ⋮----
-{/* Back */}
+function resolveExtension(path: string, contentType: string | null): string
+⋮----
+function createZipAsync(files: Zippable): Promise<Uint8Array>
+⋮----
+const handleDownloadAllZip = async () =>
+⋮----
+// Assign deterministic <uploader>-<n> prefixes before concurrent fetching
+⋮----
+const worker = async () =>
+⋮----
+onClick=
 </file>
 
-<file path="src/components/UploadSheet.tsx">
-import { AnimatePresence, motion, type PanInfo } from 'framer-motion'
-import { Camera, Check, ImagePlus, Sparkles, X } from 'lucide-react'
-import { useRef, useState, type ChangeEvent } from 'react'
-import { tripRepo, useSession, type Photo } from '../data'
-import { processImageFile, type ProcessedImage } from '../lib/image'
-import { usePerfBudget } from '../lib/perf'
+<file path="src/components/admin/AdminPollsTab.tsx">
+import {
+  BarChart3,
+  Clock3,
+  Lock,
+  LockOpen,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react'
+import { useState, type FormEvent } from 'react'
+import { useToast } from '../../data'
+import { adminRepo, type AdminPoll } from '../../data/adminRepo'
+import { mapRpcError } from '../../lib/errors'
+import {
+  formatIstDateTime,
+  isoToIstLocalInput,
+  istLocalInputToIso,
+} from './adminUtils'
 ⋮----
-interface UploadSheetProps {
-  open: boolean
-  isFirstUploadForGuest: boolean
-  onClose: () => void
-  onUploaded: (photos: Photo[]) => void
+interface AdminPollsTabProps {
+  polls: AdminPoll[]
+  onPollsChange: (next: AdminPoll[]) => void
+  onRequestDeletePoll: (poll: AdminPoll) => void
 }
 ⋮----
-interface PolaroidDraft {
-  localId: string
-  fileName: string
-  previewUrl: string
-  caption: string
-  progress: number
-  status: 'compressing' | 'ready' | 'developing' | 'done' | 'error'
-  summaryLabel?: string
-  error?: string
-  processed?: ProcessedImage
-  uploadedPhoto?: Photo
-}
+export function AdminPollsTab({
+  polls,
+  onPollsChange,
+  onRequestDeletePoll,
+}: AdminPollsTabProps)
 ⋮----
-const clearPreviews = (list: PolaroidDraft[]) =>
+const openCreate = () =>
 ⋮----
-const handleClose = () =>
+const openEdit = (poll: AdminPoll) =>
 ⋮----
-const handleFilesSelected = async (e: ChangeEvent<HTMLInputElement>) =>
+const closeForm = () =>
 ⋮----
-// Allow polaroid "develop" blur/sepia -> sharp (~1.2s) before flying into wall
+const handleOptionChange = (idx: number, val: string) =>
 ⋮----
-if (!isUploading && (info.offset.y > 85 || info.velocity.y > 320))
+const addOptionSlot = () =>
 ⋮----
-{/* Hidden file input (camera & library allowed) */}
+const removeOptionSlot = (idx: number) =>
 ⋮----
-{/* Polaroid preview tiles */}
+const handleSubmit = async (e: FormEvent) =>
+⋮----
+const handleToggleOpen = async (poll: AdminPoll) =>
+⋮----
+onSubmit=
+⋮----
+onChange=
+⋮----
+onChange={(e) =>
 </file>
 
-<file path="src/data/index.ts">
+<file path="src/components/admin/AdminRsvpsTab.tsx">
+import { CalendarClock } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { formatShortDate, useToast } from '../../data'
+import { adminRepo, type AdminGuest } from '../../data/adminRepo'
+import type { RsvpStatus } from '../../data/types'
+import { mapRpcError } from '../../lib/errors'
+import { RSVP_OPTIONS, RSVP_STYLE } from './adminUtils'
+⋮----
+interface AdminRsvpsTabProps {
+  guests: AdminGuest[]
+  rsvpDeadlineIso: string
+  onGuestsChange: (next: AdminGuest[]) => void
+}
+⋮----
+function formatDeadline(iso: string): string
+⋮----
+const handleSetRsvp = async (guest: AdminGuest, status: RsvpStatus) =>
+</file>
 
+<file path="src/components/admin/AdminScheduleTab.tsx">
+import {
+  ArrowDown,
+  ArrowUp,
+  Download,
+  MapPin,
+  Pencil,
+  Plus,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react'
+import { useMemo, useState, type FormEvent } from 'react'
+import { useToast } from '../../data'
+import {
+  adminRepo,
+  type AdminScheduleItem,
+  type ScheduleWriteInput,
+} from '../../data/adminRepo'
+import type { AccentToken, ScheduleIcon } from '../../data/types'
+import { mapRpcError } from '../../lib/errors'
+import {
+  ACCENT_DOT_CLASS,
+  ACCENT_OPTIONS,
+  SCHEDULE_ICON_OPTIONS,
+  formatIstDateTime,
+  isoToIstLocalInput,
+  istLocalInputToIso,
+} from './adminUtils'
+⋮----
+interface AdminScheduleTabProps {
+  items: AdminScheduleItem[]
+  onItemsChange: (next: AdminScheduleItem[]) => void
+  onRequestDeleteItem: (item: AdminScheduleItem) => void
+}
+⋮----
+interface ScheduleFormState {
+  day: 1 | 2 | 3
+  title: string
+  subtitle: string
+  startLocal: string
+  endLocal: string
+  location: string
+  dressCode: string
+  icon: ScheduleIcon | ''
+  accent: AccentToken
+  highlight: boolean
+}
+⋮----
+function makeDefaultForm(day: 1 | 2 | 3 = 1): ScheduleFormState
+⋮----
+function sortScheduleItems(list: AdminScheduleItem[]): AdminScheduleItem[]
+⋮----
+export function AdminScheduleTab({
+  items,
+  onItemsChange,
+  onRequestDeleteItem,
+}: AdminScheduleTabProps)
+⋮----
+const openAdd = (day: 1 | 2 | 3 = 1) =>
+⋮----
+const openEdit = (item: AdminScheduleItem) =>
+⋮----
+const closeForm = () =>
+⋮----
+const handleSubmit = async (e: FormEvent) =>
+⋮----
+const handleMove = async (
+    day: 1 | 2 | 3,
+    index: number,
+    direction: -1 | 1,
+  ) =>
+⋮----
+const handleLoadDefaults = async () =>
+⋮----
+onClick={() =>
+⋮----
+onSubmit=
+⋮----
+onChange=
+⋮----
+setForm(
+⋮----
+{formatIstDateTime(item.startIso)}
+</file>
+
+<file path="src/components/admin/ConfirmDialog.tsx">
+import { AlertTriangle, X } from 'lucide-react'
+⋮----
+export interface ConfirmDialogProps {
+  open: boolean
+  title: string
+  description: string
+  confirmLabel?: string
+  busy?: boolean
+  onConfirm: () => void
+  onCancel: () => void
+}
+⋮----
+export function ConfirmDialog({
+  open,
+  title,
+  description,
+  confirmLabel = 'Delete',
+  busy = false,
+  onConfirm,
+  onCancel,
+}: ConfirmDialogProps)
+</file>
+
+<file path="src/data/mockData.ts">
+import { TRIP_DATA } from './trip'
+import type { Charge, Guest, Poll } from './types'
+⋮----
+export interface MockGuest extends Guest {
+  inviteCode: string
+}
+⋮----
+export function buildInitialCharges(): Charge[]
+⋮----
+export interface MockVoteRecord {
+  pollId: string
+  optionId: string
+  guestId: string
+}
+⋮----
+export interface MockPollSeed {
+  id: string
+  question: string
+  closesAtIso: string
+  isOpen: boolean
+  options: Array<{ id: string; label: string }>
+  votes: MockVoteRecord[]
+}
+⋮----
+export function toPollDto(
+  seed: MockPollSeed,
+  activeGuestId: string | null,
+): Poll
 </file>
 
 <file path="src/data/photoStore.ts">
@@ -206,6 +699,167 @@ export async function getStoredPhotoById(
 export async function removeStoredPhoto(id: string): Promise<void>
 ⋮----
 // Already removed from memoryStore
+</file>
+
+<file path="src/data/repoClient.ts">
+import { hasSupabaseEnv } from '../lib/supabase'
+import type { TripRepo } from './repo'
+import { supabaseTripRepo } from './supabaseRepo'
+⋮----
+function createDevMockRepoProxy(): TripRepo
+⋮----
+const load = () =>
+</file>
+
+<file path="src/data/supabaseRepo.ts">
+import { mapRpcError, RepoError } from '../lib/errors'
+import { processImageFile } from '../lib/image'
+import { requireSupabase } from '../lib/supabase'
+import type { TripRepo, UploadPhotoInput } from './repo'
+import {
+  OFFICIAL_IMAGES,
+  SCHEDULE_ITEMS,
+  TRIP_DATA,
+  stripPrivateTripFields,
+} from './trip'
+import type {
+  AccentToken,
+  Charge,
+  ChargeStatus,
+  Guest,
+  OfficialImage,
+  Photo,
+  Poll,
+  RsvpStatus,
+  ScheduleIcon,
+  ScheduleItem,
+  TripStaticData,
+} from './types'
+⋮----
+interface CrewPublicRow {
+  id: string
+  name: string
+  nickname: string
+  tagline: string
+  initials: string
+  role: 'groom' | 'organiser' | 'crew'
+  accent: AccentToken
+  rsvp_status: RsvpStatus
+}
+⋮----
+interface ScheduleItemRow {
+  id: string
+  day: number
+  title: string
+  subtitle: string
+  start_at: string
+  end_at: string | null
+  location: string
+  dress_code: string | null
+  accent: AccentToken
+  highlight: boolean
+  icon: string | null
+  sort_order: number
+}
+⋮----
+interface ChargeRow {
+  id: string
+  guest_id: string
+  title: string
+  amount: number | string
+  currency: string
+  due_date: string | null
+  status: ChargeStatus
+  admin_note: string
+}
+⋮----
+interface PollRow {
+  id: string
+  question: string
+  closes_at: string | null
+  is_open: boolean
+  created_at: string
+}
+⋮----
+interface PollOptionRow {
+  id: string
+  poll_id: string
+  label: string
+  sort_order: number
+}
+⋮----
+interface PollResultRow {
+  poll_id: string
+  option_id: string
+  votes: number
+}
+⋮----
+interface PollVoteRow {
+  poll_id: string
+  option_id: string
+}
+⋮----
+interface PhotoRow {
+  id: string
+  guest_id: string
+  path: string
+  thumb_path: string
+  width: number
+  height: number
+  caption: string
+  created_at: string
+  crew_public?: { name: string } | { name: string }[] | null
+}
+⋮----
+function mapGuestRow(row: CrewPublicRow): Guest
+⋮----
+function mapScheduleRow(row: ScheduleItemRow): ScheduleItem
+⋮----
+function mapChargeRow(row: ChargeRow): Charge
+⋮----
+function extractUploaderName(
+  crewPublic: PhotoRow['crew_public'],
+): string | undefined
+⋮----
+function mapPhotoRow(row: PhotoRow): Photo
+⋮----
+function pickNonEmpty(value: unknown, fallback: string): string
+⋮----
+function pickPrivateValue(value: unknown): string
+⋮----
+async function ensureSession()
+⋮----
+class SupabaseTripRepo implements TripRepo
+⋮----
+async restoreSession(): Promise<Guest | null>
+⋮----
+async logout(): Promise<void>
+⋮----
+async getGuests(): Promise<Guest[]>
+⋮----
+async loginWithCode(code: string): Promise<Guest | null>
+⋮----
+async updateGuestRsvp(_guestId: string, rsvp: RsvpStatus): Promise<Guest[]>
+⋮----
+async getTripSettings(isLoggedIn = false): Promise<TripStaticData>
+⋮----
+async getSchedule(): Promise<ScheduleItem[]>
+⋮----
+async getOfficialImages(): Promise<OfficialImage[]>
+⋮----
+async getCharges(guestId: string): Promise<Charge[]>
+⋮----
+async markChargePaid(chargeId: string): Promise<Charge[]>
+⋮----
+async getPolls(): Promise<Poll[]>
+⋮----
+async castVote(pollId: string, optionId: string): Promise<Poll[]>
+⋮----
+async listPhotos(): Promise<Photo[]>
+⋮----
+async uploadPhoto(input: UploadPhotoInput): Promise<Photo>
+⋮----
+async deletePhoto(photoId: string, guestId: string): Promise<void>
 </file>
 
 <file path="src/data/theme.tsx">
@@ -245,45 +899,93 @@ export interface ThemeContextValue {
 export function useNeonNight(): ThemeContextValue
 </file>
 
-<file path="src/lib/image.ts">
-export interface ProcessedImage {
-  displayBlob: Blob
-  thumbBlob: Blob
-  width: number
-  height: number
-  originalBytes: number
-  displayBytes: number
-  thumbBytes: number
-  mimeType: 'image/webp' | 'image/jpeg'
-  summaryLabel: string
+<file path="src/data/toast.tsx">
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react'
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import {
+  ToastContext,
+  type ToastContextValue,
+  type ToastItem,
+  type ToastTone,
+} from './toastContext'
+⋮----
+export function ToastProvider({ children }: { children: ReactNode })
+</file>
+
+<file path="src/data/toastContext.ts">
+import { createContext, useContext } from 'react'
+⋮----
+export type ToastTone = 'error' | 'info' | 'success'
+⋮----
+export interface ToastItem {
+  id: number
+  message: string
+  tone: ToastTone
 }
 ⋮----
-export function formatBytes(bytes: number): string
+export interface ToastContextValue {
+  showToast: (message: string, tone?: ToastTone) => void
+}
 ⋮----
-async function decodeBitmap(file: File): Promise<ImageBitmap>
+export function useToast(): ToastContextValue
+</file>
+
+<file path="src/data/tripSettings.tsx">
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
+import { tripRepo } from './repoClient'
+import { useSession } from './sessionContext'
+import { TRIP_DATA, stripPrivateTripFields } from './trip'
+import {
+  TripSettingsContext,
+  type TripSettingsContextValue,
+} from './tripSettingsContext'
+import type { TripStaticData } from './types'
 ⋮----
-function fitDimensions(
-  srcW: number,
-  srcH: number,
-  maxEdge: number,
-): { width: number; height: number }
+export function TripSettingsProvider({ children }: { children: ReactNode })
 ⋮----
-function canvasToBlob(
-  canvas: HTMLCanvasElement,
-  mime: 'image/webp' | 'image/jpeg',
-  quality: number,
-): Promise<Blob | null>
+// Keep current/default trip settings if fetch fails
 ⋮----
-async function encodeCanvas(
-  bitmap: ImageBitmap,
-  targetW: number,
-  targetH: number,
-  quality: number,
-): Promise<{ blob: Blob; mimeType: 'image/webp' | 'image/jpeg' }>
+// Keep defaults on transient load error
+</file>
+
+<file path="src/lib/errors.ts">
+export type AppErrorCode =
+  | 'not_logged_in'
+  | 'poll_closed'
+  | 'photo_limit'
+  | 'bad_code'
+  | 'network'
+  | 'unknown'
 ⋮----
-// Drawing pixel data onto a fresh canvas strips all EXIF/GPS metadata
+export class RepoError extends Error
 ⋮----
-export async function processImageFile(file: File): Promise<ProcessedImage>
+constructor(code: AppErrorCode, message: string)
+⋮----
+export function isRepoError(err: unknown): err is RepoError
+⋮----
+export function mapRpcError(err: unknown, fallbackMessage?: string): RepoError
+⋮----
+export function notifyRepoError(
+  err: unknown,
+  handlers: {
+    showToast: (message: string, tone?: 'error' | 'info' | 'success') => void
+    openLoginSheet?: () => void
+    fallbackMessage?: string
+  },
+): void
 </file>
 
 <file path="src/lib/perf.ts">
@@ -298,83 +1000,559 @@ export function usePerfBudget(): {
 }
 </file>
 
-<file path="src/screens/MomentsScreen.tsx">
-import { AnimatePresence, motion, type PanInfo } from 'framer-motion'
-import {
-  ChevronLeft,
-  ChevronRight,
-  Maximize2,
-  Minimize2,
-  Plus,
-  Sparkles,
-  Trash2,
-  X,
-} from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { UploadSheet } from '../components/UploadSheet'
-import {
-  TRIP_DATA,
-  tripRepo,
-  useSession,
-  type Guest,
-  type OfficialImage,
-  type Photo,
-} from '../data'
-import { usePerfBudget } from '../lib/perf'
+<file path="src/lib/supabase.ts">
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 ⋮----
-type WallItem =
-  | { kind: 'photo'; id: string; photo: Photo }
-  | { kind: 'official'; id: string; official: OfficialImage }
-⋮----
-function formatPhotoTime(iso: string): string
-⋮----
-const toggleZoom = () =>
-⋮----
-const handleDragEnd = (
-    _e: MouseEvent | TouchEvent | PointerEvent,
-    info: PanInfo,
-  ) =>
-⋮----
-{/* Full display resolution loaded in viewer */}
-⋮----
-onClick=
-⋮----
-const handleOpenUpload = () =>
-⋮----
-const handleUploaded = (added: Photo[]) =>
-⋮----
-const handleDeletePhoto = (photoId: string) =>
-⋮----
-{/* Shimmer skeleton state */}
-⋮----
-{/* Floating neon "+" upload button */}
+export function requireSupabase(): SupabaseClient
 </file>
 
-<file path=".gitignore">
-# Logs
-logs
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
+<file path="src/lib/usePollingRefresh.ts">
+import { useEffect, useRef } from 'react'
+⋮----
+/**
+ * Polls `onRefresh` every `intervalMs` while the tab is visible,
+ * and triggers immediately on window focus or tab becoming visible.
+ */
+export function usePollingRefresh(
+  onRefresh: () => void | Promise<void>,
+  intervalMs = 20000,
+): void
+⋮----
+const runIfVisible = () =>
+</file>
 
-node_modules
-dist
-dist-ssr
-*.local
+<file path="Supabase/schema.sql">
+-- =====================================================================
+-- BachParty : Supabase schema  (re-runnable; paste into SQL Editor > Run)
+-- Run this FIRST, then seed.sql ONCE.
+-- Design: guests log in with a personal code (anonymous sign-in + claim),
+-- admin logs in with email/password. Security is enforced by RLS + RPCs.
+-- =====================================================================
 
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-.idea
-.DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
+-- ---------- 0. Invite-code generator (8 chars, no I L O 0 1) ----------
+create or replace function public.gen_invite_code()
+returns text
+language sql
+volatile
+as $$
+  select string_agg(
+           substr('ABCDEFGHJKMNPQRSTUVWXYZ23456789',
+                  1 + floor(random() * 31)::int, 1), '')
+  from generate_series(1, 8)
+$$;
+
+-- ---------- 1. Tables ----------
+create table if not exists public.guests (
+  id          uuid primary key default gen_random_uuid(),
+  name        text not null,
+  nickname    text not null default '',
+  tagline     text not null default '',
+  initials    text not null default '',
+  role        text not null default 'crew' check (role in ('groom','organiser','crew')),
+  accent      text not null default 'cyan' check (accent in ('magenta','cyan','teal','coral','gold')),
+  rsvp_status text not null default 'pending' check (rsvp_status in ('pending','in','out')),
+  invite_code text not null unique default public.gen_invite_code(),
+  created_at  timestamptz not null default now()
+);
+
+-- A guest can be logged in on several devices (Safari, home-screen app, laptop).
+create table if not exists public.guest_sessions (
+  user_id    uuid primary key references auth.users(id) on delete cascade,
+  guest_id   uuid not null references public.guests(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.admins (
+  user_id uuid primary key references auth.users(id) on delete cascade
+);
+
+-- Public details (anyone with the link): title, villa name, place, times, deadline
+create table if not exists public.site_settings (
+  key        text primary key,
+  value      jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+-- Private details (only guests with a code, and admin): address, maps, phones, UPI
+create table if not exists public.member_settings (
+  key        text primary key,
+  value      jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.schedule_items (
+  id         uuid primary key default gen_random_uuid(),
+  day        int  not null check (day between 1 and 3),
+  title      text not null,
+  subtitle   text not null default '',
+  start_at   timestamptz not null,
+  end_at     timestamptz,
+  location   text not null default '',
+  dress_code text,
+  accent     text not null default 'cyan',
+  highlight  boolean not null default false,
+  icon       text,
+  sort_order int not null default 0
+);
+
+create table if not exists public.charges (
+  id         uuid primary key default gen_random_uuid(),
+  guest_id   uuid not null references public.guests(id) on delete cascade,
+  title      text not null,
+  amount     numeric(10,2) not null default 0 check (amount >= 0),
+  currency   text not null default 'INR',
+  due_date   date,
+  status     text not null default 'unpaid' check (status in ('unpaid','marked_paid','confirmed')),
+  admin_note text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists charges_guest_idx on public.charges(guest_id);
+
+create table if not exists public.polls (
+  id         uuid primary key default gen_random_uuid(),
+  question   text not null,
+  closes_at  timestamptz,
+  is_open    boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.poll_options (
+  id         uuid primary key default gen_random_uuid(),
+  poll_id    uuid not null references public.polls(id) on delete cascade,
+  label      text not null,
+  sort_order int not null default 0
+);
+
+create table if not exists public.poll_votes (
+  poll_id   uuid not null references public.polls(id) on delete cascade,
+  guest_id  uuid not null references public.guests(id) on delete cascade,
+  option_id uuid not null references public.poll_options(id) on delete cascade,
+  voted_at  timestamptz not null default now(),
+  primary key (poll_id, guest_id)
+);
+
+create table if not exists public.photos (
+  id         uuid primary key default gen_random_uuid(),
+  guest_id   uuid not null references public.guests(id) on delete cascade,
+  path       text not null,
+  thumb_path text not null,
+  width      int  not null,
+  height     int  not null,
+  caption    text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists photos_created_idx on public.photos(created_at desc);
+
+-- ---------- 2. Helper functions (used by RLS) ----------
+create or replace function public.my_guest_id()
+returns uuid
+language sql stable security definer set search_path = public
+as $$
+  select guest_id from public.guest_sessions where user_id = auth.uid()
+$$;
+
+create or replace function public.is_admin()
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (select 1 from public.admins where user_id = auth.uid())
+$$;
+
+grant execute on function public.my_guest_id() to anon, authenticated;
+grant execute on function public.is_admin()    to anon, authenticated;
+
+-- ---------- 3. Public views (hide invite codes and who-voted-what) ----------
+create or replace view public.crew_public as
+  select id, name, nickname, tagline, initials, role, accent, rsvp_status
+  from public.guests;
+
+create or replace view public.poll_results as
+  select o.poll_id, o.id as option_id, count(v.guest_id)::int as votes
+  from public.poll_options o
+  left join public.poll_votes v on v.option_id = o.id
+  group by o.poll_id, o.id;
+
+grant select on public.crew_public  to anon, authenticated;
+grant select on public.poll_results to anon, authenticated;
+
+-- ---------- 4. Row Level Security ----------
+alter table public.guests          enable row level security;
+alter table public.guest_sessions  enable row level security;
+alter table public.admins          enable row level security;
+alter table public.site_settings   enable row level security;
+alter table public.member_settings enable row level security;
+alter table public.schedule_items  enable row level security;
+alter table public.charges         enable row level security;
+alter table public.polls           enable row level security;
+alter table public.poll_options    enable row level security;
+alter table public.poll_votes      enable row level security;
+alter table public.photos          enable row level security;
+
+revoke all on public.guest_sessions from anon, authenticated;
+
+-- guests: own row (includes own invite code) + admin full access
+drop policy if exists guests_select_own on public.guests;
+create policy guests_select_own on public.guests
+  for select to authenticated using (id = public.my_guest_id());
+drop policy if exists guests_admin_all on public.guests;
+create policy guests_admin_all on public.guests
+  for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- admins: a user may see only their own row
+drop policy if exists admins_select_own on public.admins;
+create policy admins_select_own on public.admins
+  for select to authenticated using (user_id = auth.uid());
+
+-- site_settings: public read, admin write
+drop policy if exists site_settings_read on public.site_settings;
+create policy site_settings_read on public.site_settings
+  for select to anon, authenticated using (true);
+drop policy if exists site_settings_admin on public.site_settings;
+create policy site_settings_admin on public.site_settings
+  for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- member_settings: guests with a code (and admin) read, admin write
+drop policy if exists member_settings_read on public.member_settings;
+create policy member_settings_read on public.member_settings
+  for select to authenticated
+  using (public.my_guest_id() is not null or public.is_admin());
+drop policy if exists member_settings_admin on public.member_settings;
+create policy member_settings_admin on public.member_settings
+  for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- schedule_items: public read, admin write
+drop policy if exists schedule_read on public.schedule_items;
+create policy schedule_read on public.schedule_items
+  for select to anon, authenticated using (true);
+drop policy if exists schedule_admin on public.schedule_items;
+create policy schedule_admin on public.schedule_items
+  for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- charges: a guest sees only their own; admin full access
+drop policy if exists charges_select_own on public.charges;
+create policy charges_select_own on public.charges
+  for select to authenticated using (guest_id = public.my_guest_id());
+drop policy if exists charges_admin on public.charges;
+create policy charges_admin on public.charges
+  for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- polls + options: public read, admin write
+drop policy if exists polls_read on public.polls;
+create policy polls_read on public.polls
+  for select to anon, authenticated using (true);
+drop policy if exists polls_admin on public.polls;
+create policy polls_admin on public.polls
+  for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists poll_options_read on public.poll_options;
+create policy poll_options_read on public.poll_options
+  for select to anon, authenticated using (true);
+drop policy if exists poll_options_admin on public.poll_options;
+create policy poll_options_admin on public.poll_options
+  for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- poll_votes: a guest sees only their own vote; admin full access
+drop policy if exists poll_votes_select_own on public.poll_votes;
+create policy poll_votes_select_own on public.poll_votes
+  for select to authenticated using (guest_id = public.my_guest_id());
+drop policy if exists poll_votes_admin on public.poll_votes;
+create policy poll_votes_admin on public.poll_votes
+  for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- photos: public read, owner or admin delete (inserts go through add_photo)
+drop policy if exists photos_read on public.photos;
+create policy photos_read on public.photos
+  for select to anon, authenticated using (true);
+drop policy if exists photos_delete_own on public.photos;
+create policy photos_delete_own on public.photos
+  for delete to authenticated using (guest_id = public.my_guest_id());
+drop policy if exists photos_admin on public.photos;
+create policy photos_admin on public.photos
+  for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- ---------- 5. RPCs (the only way guests write data) ----------
+-- Link this device's anonymous session to a guest by invite code.
+-- Re-linking is allowed (new device / home-screen app) and multi-device works.
+create or replace function public.claim_guest(p_code text)
+returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_guest_id uuid;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+
+  select id into v_guest_id
+  from public.guests
+  where invite_code = upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
+
+  if v_guest_id is null then return null; end if;
+
+  insert into public.guest_sessions (user_id, guest_id)
+  values (auth.uid(), v_guest_id)
+  on conflict (user_id) do update set guest_id = excluded.guest_id;
+
+  return (select to_jsonb(c) from public.crew_public c where c.id = v_guest_id);
+end $$;
+
+-- Who am I? (session restore on app start). Returns null if not claimed.
+create or replace function public.get_me()
+returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  select to_jsonb(c) from public.crew_public c where c.id = public.my_guest_id()
+$$;
+
+create or replace function public.set_rsvp(p_status text)
+returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_guest uuid := public.my_guest_id();
+begin
+  if v_guest is null then raise exception 'not_logged_in'; end if;
+  if p_status not in ('in','out') then raise exception 'bad_status'; end if;
+  update public.guests set rsvp_status = p_status where id = v_guest;
+  return (select to_jsonb(c) from public.crew_public c where c.id = v_guest);
+end $$;
+
+create or replace function public.mark_charge_paid(p_charge_id uuid)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_guest uuid := public.my_guest_id();
+begin
+  if v_guest is null then raise exception 'not_logged_in'; end if;
+  update public.charges
+     set status = 'marked_paid'
+   where id = p_charge_id and guest_id = v_guest and status = 'unpaid';
+  if not found then raise exception 'charge_not_found_or_not_unpaid'; end if;
+end $$;
+
+create or replace function public.cast_vote(p_poll_id uuid, p_option_id uuid)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_guest  uuid := public.my_guest_id();
+  v_open   boolean;
+  v_closes timestamptz;
+begin
+  if v_guest is null then raise exception 'not_logged_in'; end if;
+
+  select is_open, closes_at into v_open, v_closes
+  from public.polls where id = p_poll_id;
+  if not found then raise exception 'poll_not_found'; end if;
+  if not v_open or (v_closes is not null and v_closes <= now()) then
+    raise exception 'poll_closed';
+  end if;
+
+  if not exists (select 1 from public.poll_options
+                 where id = p_option_id and poll_id = p_poll_id) then
+    raise exception 'bad_option';
+  end if;
+
+  insert into public.poll_votes (poll_id, guest_id, option_id)
+  values (p_poll_id, v_guest, p_option_id)
+  on conflict (poll_id, guest_id)
+  do update set option_id = excluded.option_id, voted_at = now();
+end $$;
+
+-- Register an uploaded photo (files are uploaded to Storage first).
+create or replace function public.add_photo(
+  p_path text, p_thumb_path text, p_width int, p_height int, p_caption text default ''
+)
+returns public.photos
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_guest uuid := public.my_guest_id();
+  v_row   public.photos;
+begin
+  if v_guest is null then raise exception 'not_logged_in'; end if;
+  if (select count(*) from public.photos where guest_id = v_guest) >= 30 then
+    raise exception 'photo_limit';
+  end if;
+  if split_part(p_path, '/', 1) <> v_guest::text
+     or split_part(p_thumb_path, '/', 1) <> v_guest::text then
+    raise exception 'bad_path';
+  end if;
+  if p_width not between 1 and 4000 or p_height not between 1 and 4000 then
+    raise exception 'bad_size';
+  end if;
+
+  insert into public.photos (guest_id, path, thumb_path, width, height, caption)
+  values (v_guest, p_path, p_thumb_path, p_width, p_height, left(coalesce(p_caption, ''), 140))
+  returning * into v_row;
+  return v_row;
+end $$;
+
+-- Only logged-in sessions (including anonymous ones) may call the RPCs.
+revoke all on function public.claim_guest(text)                          from public, anon;
+revoke all on function public.get_me()                                   from public, anon;
+revoke all on function public.set_rsvp(text)                             from public, anon;
+revoke all on function public.mark_charge_paid(uuid)                     from public, anon;
+revoke all on function public.cast_vote(uuid, uuid)                      from public, anon;
+revoke all on function public.add_photo(text, text, int, int, text)     from public, anon;
+
+grant execute on function public.claim_guest(text)                       to authenticated;
+grant execute on function public.get_me()                                to authenticated;
+grant execute on function public.set_rsvp(text)                          to authenticated;
+grant execute on function public.mark_charge_paid(uuid)                  to authenticated;
+grant execute on function public.cast_vote(uuid, uuid)                   to authenticated;
+grant execute on function public.add_photo(text, text, int, int, text)   to authenticated;
+
+-- ---------- 6. Storage bucket for Moments ----------
+-- Public read (fast image URLs), 2 MB per file, images only.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('moments', 'moments', true, 2097152, array['image/webp','image/jpeg'])
+on conflict (id) do update
+  set public = true,
+      file_size_limit = 2097152,
+      allowed_mime_types = array['image/webp','image/jpeg'];
+
+-- If any "create policy" below fails with an ownership error, create the same
+-- three policies in Dashboard > Storage > Policies instead (bucket: moments).
+drop policy if exists moments_read on storage.objects;
+create policy moments_read on storage.objects
+  for select to anon, authenticated
+  using (bucket_id = 'moments');
+
+-- Upload only into your own folder: moments/<your guest id>/...
+drop policy if exists moments_insert on storage.objects;
+create policy moments_insert on storage.objects
+  for insert to authenticated
+  with check (
+    bucket_id = 'moments'
+    and ((storage.foldername(name))[1] = public.my_guest_id()::text or public.is_admin())
+  );
+
+drop policy if exists moments_delete on storage.objects;
+create policy moments_delete on storage.objects
+  for delete to authenticated
+  using (
+    bucket_id = 'moments'
+    and ((storage.foldername(name))[1] = public.my_guest_id()::text or public.is_admin())
+  );
+</file>
+
+<file path="Supabase/seed_schedule.sql">
+-- =====================================================================
+-- BachParty : schedule_items seed data (run ONCE in SQL Editor)
+-- Mirrors SCHEDULE_ITEMS in src/data/trip.ts
+-- =====================================================================
+
+insert into public.schedule_items (
+  day, title, subtitle, start_at, end_at, location, dress_code, accent, highlight, icon, sort_order
+) values
+  (1, 'Gather at Monty''s den', 'Bags in the boot, chai, and convoy car shuffle', timestamptz '2026-12-11T10:00:00+05:30', timestamptz '2026-12-11T10:30:00+05:30', 'Monty''s den', null, 'cyan', false, 'compass', 1),
+  (1, 'Convoy rolls out', 'Windows down, playlist queued, heading for Uttarakhand', timestamptz '2026-12-11T10:30:00+05:30', timestamptz '2026-12-11T13:30:00+05:30', 'NH-9 Highway', null, 'cyan', false, 'car', 2),
+  (1, 'Highway lunch stop', 'Parathas, chai & leg stretch mid-drive', timestamptz '2026-12-11T13:30:00+05:30', timestamptz '2026-12-11T14:30:00+05:30', 'En route dhaba', null, 'cyan', false, 'utensils', 3),
+  (1, 'Supplies & ice run', 'Final stock-up on the Haldwani / Kathgodam side before climbing', timestamptz '2026-12-11T16:15:00+05:30', timestamptz '2026-12-11T17:00:00+05:30', 'Haldwani / Kathgodam', null, 'cyan', false, 'shopping', 4),
+  (1, 'Arrive at The Lake Hideout', 'Estimated check-in, room draw & mountain air', timestamptz '2026-12-11T18:00:00+05:30', timestamptz '2026-12-11T19:30:00+05:30', 'The Lake Hideout, Bhimtal', null, 'cyan', false, 'mountain', 5),
+  (1, 'Welcome toast & dinner', 'First pour for Monty and slow fireside feast', timestamptz '2026-12-11T20:00:00+05:30', timestamptz '2026-12-11T22:00:00+05:30', 'Villa Courtyard', null, 'cyan', false, 'flame', 6),
+  (1, 'First-night chill', 'Acoustic stories on the deck under Bhimtal stars', timestamptz '2026-12-11T22:00:00+05:30', timestamptz '2026-12-11T23:59:00+05:30', 'Lake Deck', null, 'cyan', false, 'wine', 7),
+
+  (2, 'Mountain breakfast', 'Hot coffee, eggs & misty valley views', timestamptz '2026-12-12T09:00:00+05:30', timestamptz '2026-12-12T10:30:00+05:30', 'Villa Dining Deck', null, 'cyan', false, 'coffee', 8),
+  (2, 'Bhimtal lake walk', 'Easy lakeside loop & pine ridge photo stops', timestamptz '2026-12-12T11:00:00+05:30', timestamptz '2026-12-12T13:00:00+05:30', 'Bhimtal Lakefront', null, 'cyan', false, 'footprints', 9),
+  (2, 'Lakeside lunch', 'Local Kumaoni plates & chilled beers by the water', timestamptz '2026-12-12T13:30:00+05:30', timestamptz '2026-12-12T15:00:00+05:30', 'Bhimtal Café', null, 'cyan', false, 'utensils', 10),
+  (2, 'Villa games', 'Crew bragging rights: cards, darts & forfeits', timestamptz '2026-12-12T16:00:00+05:30', timestamptz '2026-12-12T17:30:00+05:30', 'The Lake Hideout Lounge', null, 'cyan', false, 'dice', 11),
+  (2, 'Sunset toast', 'Golden hour cocktails as the hills turn indigo', timestamptz '2026-12-12T17:45:00+05:30', timestamptz '2026-12-12T19:15:00+05:30', 'Upper Terrace', null, 'cyan', false, 'sunset', 12),
+  (2, 'NEON NIGHT', 'Lights down, loud synth & midnight roast for Monty', timestamptz '2026-12-12T21:30:00+05:30', timestamptz '2026-12-13T01:30:00+05:30', 'The Lake Hideout Main Hall', 'Midnight black + a flash of neon', 'magenta', true, 'sparkles', 13),
+
+  (3, 'Final breakfast', 'Strong espresso, toast & last-morning debrief', timestamptz '2026-12-13T08:00:00+05:30', timestamptz '2026-12-13T08:50:00+05:30', 'Villa Dining Deck', null, 'cyan', false, 'coffee', 14),
+  (3, 'Pack & checkout', 'Room sweep, group photo & keys back to the host', timestamptz '2026-12-13T08:50:00+05:30', timestamptz '2026-12-13T09:30:00+05:30', 'The Lake Hideout Gate', null, 'cyan', false, 'compass', 15),
+  (3, 'Convoy departs Bhimtal', 'Estimated mountain descent via Kathgodam', timestamptz '2026-12-13T09:30:00+05:30', timestamptz '2026-12-13T17:30:00+05:30', 'Bhimtal → Highway', null, 'cyan', false, 'car', 16),
+  (3, 'Home by evening', 'Estimated arrival back in town', timestamptz '2026-12-13T18:00:00+05:30', timestamptz '2026-12-13T19:00:00+05:30', 'Monty''s den', null, 'cyan', false, 'sunset', 17);
+</file>
+
+<file path="Supabase/seed.sql">
+-- =====================================================================
+-- BachParty : seed data  (run ONCE, after schema.sql)
+-- Edit the names/values first. Running it twice duplicates guests.
+-- =====================================================================
+
+-- ---------- 1. Public trip details (anyone with the link) ----------
+insert into public.site_settings (key, value) values
+  ('trip', jsonb_build_object(
+    'title',         'Monty''s Bachelor Weekend',
+    'groom',         'Monty',
+    'villa_name',    'The Lake Hideout',
+    'place',         'Bhimtal, Uttarakhand',
+    'meeting_point', 'Monty''s Den',
+    'depart_at',     '2026-12-11T10:00:00+05:30',
+    'arrive_at',     '2026-12-11T18:00:00+05:30',   -- estimate
+    'leave_at',      '2026-12-13T09:30:00+05:30',   -- estimate
+    'home_at',       '2026-12-13T18:00:00+05:30',   -- estimate
+    'rsvp_deadline', '2026-12-06T23:59:00+05:30'
+  ))
+on conflict (key) do update set value = excluded.value, updated_at = now();
+
+-- ---------- 2. Private details (guests with a code + admin) ----------
+-- Replace the empty strings with real values (or edit later in Table Editor).
+insert into public.member_settings (key, value) values
+  ('trip_private', jsonb_build_object(
+    'address',         '',
+    'maps_url',        'https://www.google.com/maps/search/?api=1&query=The+Lake+Hideout+Bhimtal+Uttarakhand',
+    'listing_url',     '',
+    'host_phone',      '',
+    'organiser_phone', '',
+    'upi_id',          ''
+  ))
+on conflict (key) do update set value = excluded.value, updated_at = now();
+
+-- ---------- 3. Guests (invite codes are generated automatically) ----------
+-- Replace these sample rows with your real crew (one row per person).
+insert into public.guests (name, nickname, tagline, initials, role, accent) values
+    ('Abhishek', 'Monty',   'Last weekend of freedom', 'AM', 'groom',     'gold'),
+  ('Chirag',   'Nonu',    'Tagline 2',               'CN', 'organiser', 'magenta'),
+  ('Rohit',    'Rohit',   'Tagline 3',               'RO', 'crew',      'cyan'),
+  ('Aman',     'Golu',    'Tagline 4',               'AG', 'crew',      'teal'),
+  ('Deepak',   'Deepu',   'Tagline 5',               'DD', 'crew',      'cyan'),
+  ('Jatin',    'Jatin',   'Tagline 6',               'JA', 'crew',      'teal'),
+  ('Aakash',   'Aakash',  'Tagline 7',               'AA', 'crew',      'cyan'),
+  ('Eeshan',   'Eeshan',  'Tagline 8',               'EE', 'crew',      'teal'),
+  ('Sagnik',   'Sagnik',  'Tagline 9',               'SA', 'crew',      'cyan'),
+  ('Deepak',   'Deepak',  'Tagline 10',              'DE', 'crew',      'teal'),
+  ('Kevin',    'Kevin',   'Tagline 11',              'KE', 'crew',      'cyan'),
+  ('Shreyas',  'Shreyas', 'Tagline 12',              'SH', 'crew',      'teal'),
+  ('Aishyo',   'Aishyo',  'Tagline 13',              'AI', 'crew',      'cyan'),
+  ('Sujeet',   'Sujeet',  'Tagline 14',              'SU', 'crew',      'teal'),
+  ('Harsh',    'Harsh',   'Tagline 15',              'HA', 'crew',      'cyan');
+
+
+-- ---------- 4. Sample charges (amounts 0 = edit in Table Editor / admin) ----------
+insert into public.charges (guest_id, title, amount, due_date)
+select id, 'Villa share', 0, date '2026-12-08' from public.guests where role <> 'groom';
+insert into public.charges (guest_id, title, amount, due_date)
+select id, 'Food & drinks', 0, date '2026-12-10' from public.guests where role <> 'groom';
+
+-- ---------- 5. Sample poll ----------
+with p as (
+  insert into public.polls (question, closes_at)
+  values ('What is the Saturday afternoon plan?', timestamptz '2026-12-10 20:00:00+05:30')
+  returning id
+)
+insert into public.poll_options (poll_id, label, sort_order)
+select p.id, o.label, o.ord
+from p, (values ('Lake walk & boating', 1), ('Cricket + cards', 2), ('Chill at the villa', 3)) as o(label, ord);
+
+-- ---------- 6. Make yourself admin (do AFTER creating the Auth user) ----------
+-- Dashboard > Authentication > Users > Add user (tick "Auto Confirm User"),
+-- then put the same email below and run just this statement.
+-- insert into public.admins (user_id)
+-- select id from auth.users where email = 'YOUR_ADMIN_EMAIL';
+
+-- ---------- 7. Get each person's invite link ----------
+-- Replace the domain with your Vercel URL, run this, and send each link on WhatsApp.
+-- select name, invite_code, 'https://YOUR-APP.vercel.app/?code=' || invite_code as link
+-- from public.guests order by created_at;
+</file>
+
+<file path=".env.example">
+VITE_SUPABASE_URL=
+VITE_SUPABASE_ANON_KEY=
 </file>
 
 <file path="eslint.config.js">
@@ -548,28 +1726,81 @@ import { defineConfig } from 'vite'
 // Remove this `apply` property to enable devtools for build as well
 </file>
 
-<file path="src/components/CountdownTile.tsx">
+<file path="scripts/smoke-admin.mjs">
+function makeClient()
+⋮----
+function pass(name, detail = '')
+⋮----
+function fail(name, detail = '')
+⋮----
+async function main()
+⋮----
+// 1. Admin signInWithPassword
+⋮----
+// 2. Confirm is_admin is true
+⋮----
+// 3. List guests including invite_code
+⋮----
+// 4. Insert a test charge as admin
+⋮----
+// 5. Delete the test charge as admin
+⋮----
+// 5b. Upsert and restore site_settings ('trip') as admin
+⋮----
+// 5c. Insert and delete a test poll as admin
+⋮----
+// 6. Confirm anonymous session CANNOT act as admin
+</file>
+
+<file path="src/components/admin/adminUtils.ts">
+import type {
+  AccentToken,
+  ChargeStatus,
+  RsvpStatus,
+  ScheduleIcon,
+} from '../../data/types'
+⋮----
+export function formatInr(amount: number): string
+⋮----
+export function buildInviteLink(code: string): string
+⋮----
+export function buildAppPayLink(): string
+⋮----
+export function openWhatsAppWithText(text: string): void
+⋮----
+export async function copyTextToClipboard(text: string): Promise<void>
+⋮----
+/**
+ * Converts an ISO timestamp to `YYYY-MM-DDTHH:mm` in IST (+05:30)
+ * regardless of the browser's local timezone.
+ */
+export function isoToIstLocalInput(iso: string | null | undefined): string
+⋮----
+const pad = (n: number) =>
+⋮----
+/**
+ * Interprets a `datetime-local` value (`YYYY-MM-DDTHH:mm`) as IST (+05:30).
+ */
+export function istLocalInputToIso(value: string): string | null
+⋮----
+export function formatIstDateTime(iso: string | null | undefined): string
+</file>
+
+<file path="src/components/CrewSheet.tsx">
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { memo, useEffect, useState } from 'react'
-import { TRIP_DATA } from '../data'
+import { RotateCw, X } from 'lucide-react'
+import { useState } from 'react'
+import { useTripSettings, type AccentToken, type Guest, type RsvpStatus } from '../data'
 ⋮----
-type CountdownPhase =
-  | 'before'
-  | 'on_the_road'
-  | 'at_the_villa'
-  | 'heading_home'
-  | 'after'
-⋮----
-interface CountdownSnapshot {
-  phase: CountdownPhase
-  days: number
-  hours: number
-  minutes: number
-  seconds: number
-  currentDay: number
+interface CrewSheetProps {
+  open: boolean
+  guests: Guest[]
+  onClose: () => void
 }
 ⋮----
-function computeSnapshot(nowMs: number): CountdownSnapshot
+{/* Front */}
+⋮----
+{/* Back */}
 </file>
 
 <file path="src/components/CrewTile.tsx">
@@ -591,52 +1822,6 @@ interface DevSessionBarProps {
 }
 ⋮----
 export function DevSessionBar({ onReplayPoster }: DevSessionBarProps)
-</file>
-
-<file path="src/components/LoginSheet.tsx">
-import {
-  AnimatePresence,
-  motion,
-  useReducedMotion,
-  type PanInfo,
-} from 'framer-motion'
-import { Check, KeyRound, Sparkles, X } from 'lucide-react'
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ClipboardEvent,
-  type KeyboardEvent,
-} from 'react'
-import { useSession, type Guest } from '../data'
-⋮----
-function codeToCells(code: string): string[]
-⋮----
-const handleCellChange = (index: number, rawValue: string) =>
-⋮----
-const handleKeyDown = (index: number, e: KeyboardEvent<HTMLInputElement>) =>
-⋮----
-const handlePaste = (index: number, e: ClipboardEvent<HTMLInputElement>) =>
-⋮----
-const handleDragEnd = (
-    _e: MouseEvent | TouchEvent | PointerEvent,
-    info: PanInfo,
-  ) =>
-⋮----
-{/* Scrim */}
-⋮----
-{/* Bottom sheet */}
-⋮----
-{/* Drag handle */}
-⋮----
-{/* 8-box code input */}
-⋮----
-onKeyDown={(e) =>
-onPaste={(e) =>
-onFocus={(e) =>
-⋮----
-{/* Confetti burst */}
 </file>
 
 <file path="src/components/NextUpTile.tsx">
@@ -668,412 +1853,219 @@ onClick=
 {/* Swipe indicator dots */}
 </file>
 
-<file path="src/components/Poster.tsx">
-import {
-  motion,
-  useScroll,
-  useTransform,
-  type PanInfo,
-} from 'framer-motion'
-import { ChevronUp } from 'lucide-react'
-import { useId, useMemo, useRef } from 'react'
-import { TRIP_DATA, formatPosterDates } from '../data'
-import { usePerfBudget } from '../lib/perf'
-⋮----
-interface PosterProps {
-  variant: 'intro' | 'hero'
-  onEnter?: () => void
-}
-⋮----
-/** Deterministic PRNG (Mulberry32) for seeded star field & mountain ridges */
-function createSeededRng(seed: number): () => number
-⋮----
-interface Star {
-  x: number
-  y: number
-  r: number
-  dur: string
-  delay: string
-  baseOpacity: number
-}
-⋮----
-function generateStars(count: number): Star[]
-⋮----
-interface RidgePaths {
-  fillPath: string
-  rimPath: string
-}
-⋮----
-function generateMountainRidge(
-  seed: number,
-  baseY: number,
-  amplitude: number,
-  height: number,
-  width = 430,
-  xOffset = -20,
-): RidgePaths
-⋮----
-// Parallax ridge drift (disabled when reduced-motion or hardwareConcurrency <= 4)
-⋮----
-const handleDragEnd = (
-    _event: MouseEvent | TouchEvent | PointerEvent,
-    info: PanInfo,
-  ) =>
-⋮----
-{/* Rare shooting star (max one per 14s, transform + opacity only) */}
-⋮----
-{/* Pure SVG atmospheric sky, crescent moon, stars & 4 layered mountain ridges */}
-⋮----
-{/* Seeded twinkling stars */}
-⋮----
-{/* Thin crescent moon + soft atmospheric halo */}
-⋮----
-{/* Layer 1: Far ridge (magenta rim) + haze */}
-⋮----
-{/* Layer 2: Mid-far ridge (magenta rim) + haze */}
-⋮----
-{/* Layer 3: Mid-near ridge (cyan rim) + haze */}
-⋮----
-{/* Layer 4: Foreground ridge (cyan rim) */}
-⋮----
-{/* Vignette */}
-⋮----
-{/* 1px gold hairline frame inset 16px with corner ticks */}
-⋮----
-{/* Poster Content */}
-⋮----
-{/* Centerpiece Typography */}
-⋮----
-{/* Gold-foil shimmer every ~8s (transform + opacity only) */}
-⋮----
-{/* Slow light sweep across neon sign (transform + opacity only) */}
-⋮----
-{/* Footer */}
-⋮----
-e.stopPropagation()
-onEnter?.()
-</file>
-
-<file path="src/components/StaySheet.tsx">
-import {
-  AnimatePresence,
-  motion,
-  useReducedMotion,
-  type PanInfo,
-} from 'framer-motion'
-import { CalendarPlus, ExternalLink, MapPin, Phone, X } from 'lucide-react'
-import { useState } from 'react'
-import {
-  HOW_TO_REACH_STEPS,
-  TRIP_DATA,
-  buildTripIcsContent,
-  isPlaceholder,
-} from '../data'
-⋮----
-interface StaySheetProps {
-  open: boolean
-  onClose: () => void
-}
-⋮----
-const handleDragEnd = (
-    _e: MouseEvent | TouchEvent | PointerEvent,
-    info: PanInfo,
-  ) =>
-⋮----
-const handleMapsClick = () =>
-⋮----
-const handleCallHost = () =>
-⋮----
-const handleDownloadIcs = () =>
-⋮----
-{/* Scrim */}
-⋮----
-{/* Draggable bottom sheet */}
-⋮----
-{/* Drag handle */}
-⋮----
-{/* Action buttons */}
-⋮----
-{/* 3-step How to reach stepper */}
-</file>
-
 <file path="src/components/TabBar.tsx">
 import { motion } from 'framer-motion'
 import { Camera, Compass, Home, Wallet } from 'lucide-react'
 import { NavLink, useLocation } from 'react-router'
 </file>
 
-<file path="src/data/mockRepo.ts">
-import { processImageFile } from '../lib/image'
+<file path="src/components/UploadSheet.tsx">
+import { AnimatePresence, motion, type PanInfo } from 'framer-motion'
+import { Camera, Check, ImagePlus, Sparkles, X } from 'lucide-react'
+import { useRef, useState, type ChangeEvent } from 'react'
+import { tripRepo, useSession, useToast, type Photo } from '../data'
+import { mapRpcError } from '../lib/errors'
+import { processImageFile, type ProcessedImage } from '../lib/image'
+import { usePerfBudget } from '../lib/perf'
+⋮----
+interface UploadSheetProps {
+  open: boolean
+  isFirstUploadForGuest: boolean
+  onClose: () => void
+  onUploaded: (photos: Photo[]) => void
+}
+⋮----
+interface PolaroidDraft {
+  localId: string
+  fileName: string
+  previewUrl: string
+  caption: string
+  progress: number
+  status:
+    | 'compressing'
+    | 'ready'
+    | 'uploading'
+    | 'developing'
+    | 'done'
+    | 'error'
+  summaryLabel?: string
+  error?: string
+  processed?: ProcessedImage
+  uploadedPhoto?: Photo
+}
+⋮----
+const clearPreviews = (list: PolaroidDraft[]) =>
+⋮----
+const handleClose = () =>
+⋮----
+const handleFilesSelected = async (e: ChangeEvent<HTMLInputElement>) =>
+⋮----
+// Allow polaroid "develop" blur/sepia -> sharp (~1.2s) before flying into wall
+⋮----
+if (!isUploading && (info.offset.y > 85 || info.velocity.y > 320))
+⋮----
+{/* Hidden file input (camera & library allowed) */}
+⋮----
+{/* Polaroid preview tiles */}
+</file>
+
+<file path="src/data/adminRepo.ts">
+import { mapRpcError, RepoError } from '../lib/errors'
+import { requireSupabase } from '../lib/supabase'
 import {
-  getAllStoredPhotos,
-  getStoredPhotoById,
-  putStoredPhoto,
-  removeStoredPhoto,
-  type StoredPhotoRecord,
-} from './photoStore'
-import type { TripRepo, UploadPhotoInput } from './repo'
-import {
-  INITIAL_CREW,
-  INITIAL_POLLS,
-  OFFICIAL_IMAGES,
+  INVITE_CODE_ALPHABET,
   SCHEDULE_ITEMS,
-  buildInitialCharges,
+  TRIP_DATA,
+  isPlaceholder,
 } from './trip'
 import type {
-  Charge,
+  AccentToken,
   ChargeStatus,
-  Guest,
-  OfficialImage,
-  Photo,
-  Poll,
   RsvpStatus,
-  ScheduleItem,
-  Vote,
+  ScheduleIcon,
 } from './types'
 ⋮----
-function loadJsonMap<T>(key: string): Record<string, T>
-⋮----
-// Ignore storage access failures in private/restricted browsers
-⋮----
-function saveJsonMap<T>(key: string, data: Record<string, T>): void
-⋮----
-// Ignore storage access failures
-⋮----
-class MockTripRepo implements TripRepo
-⋮----
-constructor()
-⋮----
-private toPhotoDto(record: StoredPhotoRecord): Photo
-⋮----
-async getGuests(): Promise<Guest[]>
-⋮----
-async loginWithCode(code: string): Promise<Guest | null>
-⋮----
-async updateGuestRsvp(guestId: string, rsvp: RsvpStatus): Promise<Guest[]>
-⋮----
-async getSchedule(): Promise<ScheduleItem[]>
-⋮----
-async getOfficialImages(): Promise<OfficialImage[]>
-⋮----
-async getCharges(guestId: string): Promise<Charge[]>
-⋮----
-async markChargePaid(chargeId: string): Promise<Charge[]>
-⋮----
-async getPolls(): Promise<Poll[]>
-⋮----
-async castVote(
-    pollId: string,
-    optionId: string,
-    guestId: string,
-  ): Promise<Poll[]>
-⋮----
-async listPhotos(): Promise<Photo[]>
-⋮----
-async uploadPhoto(input: UploadPhotoInput): Promise<Photo>
-⋮----
-async deletePhoto(photoId: string, guestId: string): Promise<void>
-</file>
-
-<file path="src/data/repo.ts">
-import type { ProcessedImage } from '../lib/image'
-import type {
-  Charge,
-  Guest,
-  OfficialImage,
-  Photo,
-  Poll,
-  RsvpStatus,
-  ScheduleItem,
-} from './types'
-⋮----
-export interface UploadPhotoInput {
-  guestId: string
-  file: File
-  caption?: string
-  processed?: ProcessedImage
-}
-⋮----
-export interface TripRepo {
-  getGuests(): Promise<Guest[]>
-  loginWithCode(code: string): Promise<Guest | null>
-  updateGuestRsvp(guestId: string, rsvp: RsvpStatus): Promise<Guest[]>
-  getSchedule(): Promise<ScheduleItem[]>
-  getOfficialImages(): Promise<OfficialImage[]>
-  getCharges(guestId: string): Promise<Charge[]>
-  markChargePaid(chargeId: string): Promise<Charge[]>
-  getPolls(): Promise<Poll[]>
-  castVote(pollId: string, optionId: string, guestId: string): Promise<Poll[]>
-  listPhotos(): Promise<Photo[]>
-  uploadPhoto(input: UploadPhotoInput): Promise<Photo>
-  deletePhoto(photoId: string, guestId: string): Promise<void>
-}
-⋮----
-getGuests(): Promise<Guest[]>
-loginWithCode(code: string): Promise<Guest | null>
-updateGuestRsvp(guestId: string, rsvp: RsvpStatus): Promise<Guest[]>
-getSchedule(): Promise<ScheduleItem[]>
-getOfficialImages(): Promise<OfficialImage[]>
-getCharges(guestId: string): Promise<Charge[]>
-markChargePaid(chargeId: string): Promise<Charge[]>
-getPolls(): Promise<Poll[]>
-castVote(pollId: string, optionId: string, guestId: string): Promise<Poll[]>
-listPhotos(): Promise<Photo[]>
-uploadPhoto(input: UploadPhotoInput): Promise<Photo>
-deletePhoto(photoId: string, guestId: string): Promise<void>
-</file>
-
-<file path="src/data/session.tsx">
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react'
-import { tripRepo } from './mockRepo'
-import { SessionContext, type SessionContextValue } from './sessionContext'
-import type { Guest } from './types'
-⋮----
-function readUrlCodeParam(): string
-⋮----
-// Ignore URL parsing errors
-⋮----
-function loadStoredGuestId(): string | null
-⋮----
-function saveStoredGuestId(guestId: string | null): void
-⋮----
-// Ignore storage access errors
-⋮----
-export function SessionProvider({ children }: { children: ReactNode })
-</file>
-
-<file path="src/data/sessionContext.ts">
-import { createContext, useContext } from 'react'
-import type { Guest } from './types'
-⋮----
-export interface SessionContextValue {
-  currentGuest: Guest | null
-  isLoggedIn: boolean
-  activeGuestId: string | null
-  isLoginSheetOpen: boolean
-  prefillCode: string
-  toggleDevSession: () => void
-  loginWithCode: (code: string) => Promise<Guest | null>
-  logout: () => void
-  openLoginSheet: (onSuccess?: (guest: Guest) => void) => void
-  closeLoginSheet: () => void
-  consumePendingLoginCallback: (guest: Guest) => void
-}
-⋮----
-export function useSession(): SessionContextValue
-</file>
-
-<file path="src/data/trip.ts">
-import type {
-  Charge,
-  Guest,
-  OfficialImage,
-  Poll,
-  ScheduleItem,
-  TripStaticData,
-} from './types'
-⋮----
-/**
- * Static trip configuration for Monty's Bachelor Weekend.
- * Bracketed fields remain intentional placeholders until filled in.
- */
-⋮----
-arriveIso: '2026-12-11T18:00:00+05:30', // ESTIMATE
-leaveIso: '2026-12-13T09:30:00+05:30', // ESTIMATE
-homeIso: '2026-12-13T18:00:00+05:30', // ESTIMATE
-⋮----
-/** Allowed invite code alphabet (excludes I, L, O, 0, 1 for readability) */
-⋮----
-export function isPlaceholder(value: string): boolean
-⋮----
-export function formatPosterDates(
-  startIso = TRIP_DATA.departIso,
-  endIso = TRIP_DATA.homeIso,
-): string
-⋮----
-export function formatStayDates(
-  startIso = TRIP_DATA.departIso,
-  endIso = TRIP_DATA.homeIso,
-): string
-⋮----
-export function formatShortDate(iso: string): string
-⋮----
-// Day 1 — Fri 11 Dec
-⋮----
-startIso: '2026-12-11T18:00:00+05:30', // ESTIMATE
-⋮----
-// Day 2 — Sat 12 Dec
-⋮----
-// Day 3 — Sun 13 Dec
-⋮----
-startIso: '2026-12-13T09:30:00+05:30', // ESTIMATE
-⋮----
-startIso: '2026-12-13T18:00:00+05:30', // ESTIMATE
-⋮----
-export function buildInitialCharges(): Charge[]
-⋮----
-function toIcsTimestamp(iso: string): string
-⋮----
-export function buildTripIcsContent(): string
-</file>
-
-<file path="src/data/types.ts">
-export type RsvpStatus = 'in' | 'out' | 'pending'
-⋮----
-export type AccentToken = 'magenta' | 'cyan' | 'teal' | 'coral' | 'gold'
-⋮----
-export type ChargeStatus = 'unpaid' | 'marked_paid' | 'confirmed'
-⋮----
-export type ScheduleIcon =
-  | 'wine'
-  | 'flame'
-  | 'mountain'
-  | 'sparkles'
-  | 'coffee'
-  | 'car'
-  | 'compass'
-  | 'utensils'
-  | 'footprints'
-  | 'dice'
-  | 'sunset'
-  | 'shopping'
-⋮----
-export interface Guest {
+export interface AdminGuest {
   id: string
   name: string
   nickname: string
   tagline: string
-  inviteCode: string
   initials: string
   role: 'groom' | 'organiser' | 'crew'
-  rsvp: RsvpStatus
   accent: AccentToken
+  rsvp: RsvpStatus
+  inviteCode: string
+  createdAt: string
 }
 ⋮----
-export interface ScheduleItem {
+export interface AdminCharge {
+  id: string
+  guestId: string
+  guestName: string
+  title: string
+  amount: number
+  currency: string
+  dueDate: string | null
+  status: ChargeStatus
+  adminNote: string
+  createdAt: string
+}
+⋮----
+export interface GuestWriteInput {
+  name: string
+  nickname: string
+  tagline: string
+  initials: string
+  role: 'groom' | 'organiser' | 'crew'
+  accent: AccentToken
+  rsvp?: RsvpStatus
+}
+⋮----
+export interface CreateChargeInput {
+  guestId: string
+  title: string
+  amount: number
+  currency?: string
+  dueDate?: string | null
+  status?: ChargeStatus
+  adminNote?: string
+}
+⋮----
+export interface UpdateChargeInput {
+  title?: string
+  amount?: number
+  dueDate?: string | null
+  status?: ChargeStatus
+  adminNote?: string
+}
+⋮----
+export interface AdminPollOption {
+  id: string
+  pollId: string
+  label: string
+  sortOrder: number
+  votes: number
+}
+⋮----
+export interface AdminPoll {
+  id: string
+  question: string
+  closesAtIso: string | null
+  isOpen: boolean
+  createdAt: string
+  options: AdminPollOption[]
+  totalVotes: number
+}
+⋮----
+export interface PollWriteInput {
+  question: string
+  options: string[]
+  closesAtIso: string | null
+}
+⋮----
+export interface AdminTripPublicDetails {
+  title: string
+  groom: string
+  villa_name: string
+  place: string
+  meeting_point: string
+  depart_at: string
+  arrive_at: string
+  leave_at: string
+  home_at: string
+  rsvp_deadline: string
+}
+⋮----
+export interface AdminTripPrivateDetails {
+  address: string
+  maps_url: string
+  listing_url: string
+  host_phone: string
+  organiser_phone: string
+  upi_id: string
+}
+⋮----
+export interface AdminTripDetailsPayload {
+  publicDetails: AdminTripPublicDetails
+  privateDetails: AdminTripPrivateDetails
+  extraPublicFields: Record<string, unknown>
+}
+⋮----
+export interface AdminScheduleItem {
   id: string
   day: 1 | 2 | 3
   title: string
   subtitle: string
   startIso: string
-  endIso?: string
+  endIso: string | null
   location: string
-  dressCode?: string
+  dressCode: string
   accent: AccentToken
-  highlight?: boolean
-  icon?: ScheduleIcon
+  highlight: boolean
+  icon: ScheduleIcon | ''
+  sortOrder: number
 }
 ⋮----
-export interface Photo {
+export interface ScheduleWriteInput {
+  day: 1 | 2 | 3
+  title: string
+  subtitle: string
+  startIso: string
+  endIso: string | null
+  location: string
+  dressCode: string
+  accent: AccentToken
+  highlight: boolean
+  icon: ScheduleIcon | ''
+  sortOrder: number
+}
+⋮----
+export interface AdminPhoto {
   id: string
   guestId: string
+  uploaderName: string
+  path: string
+  thumbPath: string
   url: string
   thumbUrl: string
   width: number
@@ -1082,242 +2074,365 @@ export interface Photo {
   createdAt: string
 }
 ⋮----
-export interface OfficialImage {
+interface GuestTableRow {
   id: string
-  title: string
-  caption: string
-  dayLabel: string
-  takenBy: string
-  gradient: string
-  aspectRatio: 'portrait' | 'square' | 'landscape' | 'tall'
-  url?: string
+  name: string
+  nickname: string
+  tagline: string
+  initials: string
+  role: 'groom' | 'organiser' | 'crew'
+  accent: AccentToken
+  rsvp_status: RsvpStatus
+  invite_code: string
+  created_at: string
 }
 ⋮----
-export interface Charge {
+interface ChargeTableRow {
   id: string
-  guestId: string
+  guest_id: string
   title: string
-  amount: number
-  currency: 'INR'
-  dueDate: string
+  amount: number | string
+  currency: string
+  due_date: string | null
   status: ChargeStatus
+  admin_note: string
+  created_at: string
+  guests?: { name: string } | { name: string }[] | null
 }
 ⋮----
-export interface PollOption {
-  id: string
-  label: string
-}
-⋮----
-export interface Vote {
-  pollId: string
-  optionId: string
-  guestId: string
-}
-⋮----
-export interface Poll {
+interface PollTableRow {
   id: string
   question: string
-  closesAtIso: string
-  options: PollOption[]
-  votes: Vote[]
+  closes_at: string | null
+  is_open: boolean
+  created_at: string
 }
 ⋮----
-export interface TripStaticData {
-  groom: string
-  title: string
-  villaName: string
-  place: string
-  meetingPoint: string
-  departIso: string
-  arriveIso: string
-  leaveIso: string
-  homeIso: string
-  rsvpDeadlineIso: string
-  mapsUrl: string
-  listingUrl: string
-  address: string
-  hostPhone: string
-  organiserPhone: string
-  upiId: string
-  crewPlaceholder: string
-  crewCount: number
+interface PollOptionTableRow {
+  id: string
+  poll_id: string
+  label: string
+  sort_order: number
 }
+⋮----
+interface PollResultRow {
+  poll_id: string
+  option_id: string
+  votes: number
+}
+⋮----
+interface ScheduleTableRow {
+  id: string
+  day: number
+  title: string
+  subtitle: string
+  start_at: string
+  end_at: string | null
+  location: string
+  dress_code: string | null
+  accent: AccentToken
+  highlight: boolean
+  icon: string | null
+  sort_order: number
+}
+⋮----
+interface PhotoTableRow {
+  id: string
+  guest_id: string
+  path: string
+  thumb_path: string
+  width: number
+  height: number
+  caption: string
+  created_at: string
+  crew_public?: { name: string } | { name: string }[] | null
+}
+⋮----
+function mapGuestRow(row: GuestTableRow): AdminGuest
+⋮----
+function extractGuestName(guests: ChargeTableRow['guests']): string
+⋮----
+function mapChargeRow(row: ChargeTableRow): AdminCharge
+⋮----
+function mapScheduleRow(row: ScheduleTableRow): AdminScheduleItem
+⋮----
+function mapPhotoRow(row: PhotoTableRow): AdminPhoto
+⋮----
+function pickString(value: unknown, fallback: string): string
+⋮----
+function cleanPlaceholder(value: string): string
+⋮----
+function sortAdminGuests(list: AdminGuest[]): AdminGuest[]
+⋮----
+/**
+ * Generates an 8-character invite code from INVITE_CODE_ALPHABET
+ * using rejection sampling over crypto.getRandomValues().
+ */
+export function generateInviteCode(length = 8): string
+⋮----
+function isUniqueViolation(err: unknown): boolean
+⋮----
+async checkSession(): Promise<{ email: string | null; isAdmin: boolean }>
+⋮----
+async signIn(
+    email: string,
+    password: string,
+  ): Promise<{ email: string | null }>
+⋮----
+async signOut(): Promise<void>
+⋮----
+async listGuestsAdmin(): Promise<AdminGuest[]>
+⋮----
+async addGuest(input: GuestWriteInput): Promise<AdminGuest>
+⋮----
+async updateGuest(
+    id: string,
+    input: Partial<GuestWriteInput>,
+  ): Promise<AdminGuest>
+⋮----
+async deleteGuest(id: string): Promise<void>
+⋮----
+async regenerateCode(guestId: string): Promise<AdminGuest>
+⋮----
+async setRsvp(guestId: string, rsvp: RsvpStatus): Promise<AdminGuest>
+⋮----
+async listChargesAdmin(): Promise<AdminCharge[]>
+⋮----
+async addCharges(inputs: CreateChargeInput[]): Promise<AdminCharge[]>
+⋮----
+async updateCharge(
+    id: string,
+    patch: UpdateChargeInput,
+  ): Promise<AdminCharge>
+⋮----
+async deleteCharge(id: string): Promise<void>
+⋮----
+async deleteChargesByTitle(title: string): Promise<void>
+⋮----
+async listPollsAdmin(): Promise<AdminPoll[]>
+⋮----
+async createPoll(input: PollWriteInput): Promise<AdminPoll>
+⋮----
+async setPollOpen(pollId: string, isOpen: boolean): Promise<void>
+⋮----
+async updatePoll(pollId: string, input: PollWriteInput): Promise<AdminPoll>
+⋮----
+// Ensure no votes exist before editing question/options
+⋮----
+async deletePoll(pollId: string): Promise<void>
+⋮----
+async getTripDetailsAdmin(): Promise<AdminTripDetailsPayload>
+⋮----
+async saveTripPublicDetails(
+    details: AdminTripPublicDetails,
+    extraPublicFields: Record<string, unknown> = {},
+  ): Promise<void>
+⋮----
+async saveTripPrivateDetails(
+    details: AdminTripPrivateDetails,
+  ): Promise<void>
+⋮----
+async listScheduleAdmin(): Promise<AdminScheduleItem[]>
+⋮----
+async addScheduleItem(
+    input: ScheduleWriteInput,
+  ): Promise<AdminScheduleItem>
+⋮----
+async updateScheduleItem(
+    id: string,
+    input: Partial<ScheduleWriteInput>,
+  ): Promise<AdminScheduleItem>
+⋮----
+async deleteScheduleItem(id: string): Promise<void>
+⋮----
+async reorderScheduleDay(orderedIds: string[]): Promise<void>
+⋮----
+async loadDefaultSchedule(): Promise<AdminScheduleItem[]>
+⋮----
+async listPhotosAdmin(): Promise<AdminPhoto[]>
+⋮----
+async deletePhotoAdmin(
+    photo: Pick<AdminPhoto, 'id' | 'path' | 'thumbPath'>,
+  ): Promise<void>
 </file>
 
-<file path="src/screens/HomeScreen.tsx">
-import { motion } from 'framer-motion'
-import { ArrowUpRight, Check, MapPin, X } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
-import { CountdownTile } from '../components/CountdownTile'
-import { CrewSheet } from '../components/CrewSheet'
-import { CrewTile } from '../components/CrewTile'
-import { NextUpTile } from '../components/NextUpTile'
-import { Poster } from '../components/Poster'
-import { StaySheet } from '../components/StaySheet'
+<file path="src/data/tripSettingsContext.ts">
+import { createContext, useContext } from 'react'
+import type { TripStaticData } from './types'
+⋮----
+export interface TripSettingsContextValue {
+  settings: TripStaticData
+  refreshSettings: () => Promise<void>
+}
+⋮----
+export function useTripSettings(): TripStaticData
+⋮----
+export function useTripSettingsRefresh(): () => Promise<void>
+</file>
+
+<file path="src/lib/image.ts">
+export interface ProcessedImage {
+  displayBlob: Blob
+  thumbBlob: Blob
+  width: number
+  height: number
+  originalBytes: number
+  displayBytes: number
+  thumbBytes: number
+  mimeType: 'image/webp' | 'image/jpeg'
+  summaryLabel: string
+}
+⋮----
+export function formatBytes(bytes: number): string
+⋮----
+async function decodeBitmap(source: Blob): Promise<ImageBitmap>
+⋮----
+function fitDimensions(
+  srcW: number,
+  srcH: number,
+  maxEdge: number,
+): { width: number; height: number }
+⋮----
+function canvasToBlob(
+  canvas: HTMLCanvasElement,
+  mime: 'image/webp' | 'image/jpeg',
+  quality: number,
+): Promise<Blob | null>
+⋮----
+async function encodeCanvas(
+  bitmap: ImageBitmap,
+  targetW: number,
+  targetH: number,
+  quality: number,
+): Promise<{ blob: Blob; mimeType: 'image/webp' | 'image/jpeg' }>
+⋮----
+// Drawing pixel data onto a fresh canvas strips all EXIF/GPS metadata
+⋮----
+export async function processImageFile(file: File): Promise<ProcessedImage>
+⋮----
+async function convertBlobToJpeg(source: Blob): Promise<Blob>
+⋮----
+export async function downloadImageAsJpeg(
+  url: string,
+  filename: string,
+): Promise<'shared' | 'downloaded' | 'cancelled'>
+</file>
+
+<file path="src/screens/AdminScreen.tsx">
+import { Lock, LogOut, RefreshCw, ShieldCheck } from 'lucide-react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { AdminDetailsTab } from '../components/admin/AdminDetailsTab'
+import { AdminGuestsTab } from '../components/admin/AdminGuestsTab'
+import { AdminPaymentsTab } from '../components/admin/AdminPaymentsTab'
+import { AdminPhotosTab } from '../components/admin/AdminPhotosTab'
+import { AdminPollsTab } from '../components/admin/AdminPollsTab'
+import { AdminRsvpsTab } from '../components/admin/AdminRsvpsTab'
+import { AdminScheduleTab } from '../components/admin/AdminScheduleTab'
+import { ConfirmDialog } from '../components/admin/ConfirmDialog'
+import { useToast, useTripSettings } from '../data'
 import {
-  TRIP_DATA,
-  formatShortDate,
-  formatStayDates,
+  adminRepo,
+  type AdminCharge,
+  type AdminGuest,
+  type AdminPhoto,
+  type AdminPoll,
+  type AdminScheduleItem,
+  type AdminTripDetailsPayload,
+} from '../data/adminRepo'
+import { mapRpcError } from '../lib/errors'
+import { hasSupabaseEnv } from '../lib/supabase'
+⋮----
+type AdminTab =
+  | 'guests'
+  | 'rsvps'
+  | 'payments'
+  | 'polls'
+  | 'details'
+  | 'schedule'
+  | 'photos'
+type AuthState = 'checking' | 'login' | 'authorized'
+⋮----
+type PendingConfirm =
+  | { kind: 'guest'; guest: AdminGuest }
+  | { kind: 'charge'; charge: AdminCharge }
+  | { kind: 'title'; title: string; count: number }
+  | { kind: 'poll'; poll: AdminPoll }
+  | { kind: 'schedule'; item: AdminScheduleItem }
+  | { kind: 'photo'; photo: AdminPhoto }
+⋮----
+const handleSignIn = async (e: FormEvent) =>
+⋮----
+const handleSignOut = async () =>
+⋮----
+const handleConfirmDelete = async () =>
+⋮----
+onSubmit=
+⋮----
+{/* Segmented navigation */}
+⋮----
+onRequestDeleteTitle={(title, count) =>
+</file>
+
+<file path="src/screens/MomentsScreen.tsx">
+import { AnimatePresence, motion, type PanInfo } from 'framer-motion'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Loader2,
+  Maximize2,
+  Minimize2,
+  Plus,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { UploadSheet } from '../components/UploadSheet'
+import {
   tripRepo,
   useSession,
+  useToast,
+  useTripSettings,
   type Guest,
   type OfficialImage,
   type Photo,
-  type RsvpStatus,
-  type ScheduleItem,
 } from '../data'
+import { notifyRepoError } from '../lib/errors'
+import { downloadImageAsJpeg } from '../lib/image'
 import { usePerfBudget } from '../lib/perf'
+import { usePollingRefresh } from '../lib/usePollingRefresh'
 ⋮----
-const handleRsvp = (status: 'in' | 'out') =>
+type WallItem =
+  | { kind: 'photo'; id: string; photo: Photo }
+  | { kind: 'official'; id: string; official: OfficialImage }
 ⋮----
-{/* Shorter Hero Poster */}
+function formatPhotoTime(iso: string): string
 ⋮----
-{/* Playful classy tagline */}
+const toggleZoom = () =>
 ⋮----
-{/* 2-Column Bento Grid (consistent 8px spacing: gap-4 = 16px) */}
+const handleDownload = async () =>
 ⋮----
-{/* 1. Countdown (full width) */}
-⋮----
-{/* 2. Stay tile (1 col) */}
-⋮----
-{/* 3. RSVP tile (1 col) */}
-⋮----
-{/* 4. Next up (full width) */}
-⋮----
-{/* 5. Moments (latest uploads + official highlights) */}
-⋮----
-{/* 6. Crew (full width — opens full-screen Meet the crew sheet) */}
-</file>
-
-<file path="src/screens/PayScreen.tsx">
-import { motion, useReducedMotion } from 'framer-motion'
-import { Check, CheckCircle2, Clock3, Copy, Lock, ShieldCheck } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
-import {
-  TRIP_DATA,
-  formatShortDate,
-  isPlaceholder,
-  tripRepo,
-  useSession,
-  type Charge,
-  type ChargeStatus,
-} from '../data'
-⋮----
-function formatInr(amount: number): string
-⋮----
-function ProgressRing({ paid, total }: { paid: number; total: number })
-⋮----
-export function PayScreen()
-⋮----
-const handleCopyUpi = async () =>
-⋮----
-const handleMarkPaid = (chargeId: string) =>
-⋮----
-Paid / marked:
-
-⋮----
-onClick={() =>
-</file>
-
-<file path="src/screens/PlanScreen.tsx">
-import {
-  AnimatePresence,
-  motion,
-  useReducedMotion,
-  type PanInfo,
-} from 'framer-motion'
-import {
-  Car,
-  Check,
-  Clock3,
-  Coffee,
-  Compass,
-  Dices,
-  Flame,
-  Footprints,
-  MapPin,
-  Mountain,
-  ShoppingBag,
-  Sparkles,
-  Sunset,
-  Utensils,
-  Wine,
-} from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
-import {
-  TRIP_DATA,
-  formatShortDate,
-  tripRepo,
-  useNeonNight,
-  useSession,
-  type Poll,
-  type ScheduleIcon,
-  type ScheduleItem,
-} from '../data'
-⋮----
-type PlanTab = 'schedule' | 'polls'
-type TripDay = 1 | 2 | 3
-⋮----
-function formatTime(iso: string): string
-⋮----
-function formatClosesIn(closesAtIso: string, nowMs: number): {
-  label: string
-  closed: boolean
-}
-⋮----
-function isDay2Night(item: ScheduleItem): boolean
-⋮----
-const selectDay = (nextDay: TripDay) =>
-⋮----
-const handleScheduleSwipe = (
+const handleDragEnd = (
     _e: MouseEvent | TouchEvent | PointerEvent,
     info: PanInfo,
   ) =>
 ⋮----
-const handleVote = (poll: Poll, optionId: string) =>
+{/* Full display resolution loaded in viewer */}
 ⋮----
-{/* Segmented Control: Schedule | Polls */}
+onClick=
 ⋮----
-{/* Day 1 / 2 / 3 Chips */}
+// Silent on background refresh
 ⋮----
-{/* Horizontal swipe container for timeline */}
-</file>
-
-<file path="src/App.tsx">
-import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
-import { useEffect, useState } from 'react'
-import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router'
-import { DevSessionBar } from './components/DevSessionBar'
-import { LoginSheet } from './components/LoginSheet'
-import { Poster } from './components/Poster'
-import { TabBar } from './components/TabBar'
-import { SessionProvider, ThemeProvider, useNeonNight, useSession } from './data'
-import { usePerfBudget } from './lib/perf'
-import { HomeScreen } from './screens/HomeScreen'
-import { MomentsScreen } from './screens/MomentsScreen'
-import { PayScreen } from './screens/PayScreen'
-import { PlanScreen } from './screens/PlanScreen'
+const handleOpenUpload = () =>
 ⋮----
-function shouldShowIntro(): boolean
+const handleUploaded = (added: Photo[]) =>
 ⋮----
-function markIntroSeen(): void
+const handleDeletePhoto = (photoId: string) =>
 ⋮----
-// Ignore storage errors in restricted environments
+{/* Shimmer skeleton state */}
 ⋮----
-const handleEnter = () =>
-⋮----
-{/* Subtle 6% SVG-noise grain overlay */}
-⋮----
-{/* Ambient Neon Night tint when active */}
-⋮----
-{/* Dev-only session & intro replay bar (tree-shaken in production builds) */}
-⋮----
-{/* Floating glass pill navigation */}
-⋮----
-{/* Shared 8-box invite code sheet */}
-⋮----
-{/* First-visit full-bleed poster intro (once per 12h per device) */}
+{/* Floating neon "+" upload button */}
 </file>
 
 <file path="src/index.css">
@@ -1436,32 +2551,806 @@ import App from './App.tsx'
 </html>
 </file>
 
-<file path="NOTES.md">
-# Design Decisions, Defaults & Assumptions
+<file path="src/components/CountdownTile.tsx">
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { memo, useEffect, useState } from 'react'
+import { useTripSettings, type TripStaticData } from '../data'
+⋮----
+type CountdownPhase =
+  | 'before'
+  | 'on_the_road'
+  | 'at_the_villa'
+  | 'heading_home'
+  | 'after'
+⋮----
+interface CountdownSnapshot {
+  phase: CountdownPhase
+  days: number
+  hours: number
+  minutes: number
+  seconds: number
+  currentDay: number
+}
+⋮----
+function computeSnapshot(
+  nowMs: number,
+  settings: TripStaticData,
+): CountdownSnapshot
+</file>
 
-## Real Trip Configuration & Estimated Times (`src/data/trip.ts`)
-- **Trip identity**: Groom `Monty`, title `"Monty's Bachelor Weekend"`, villa `The Lake Hideout`, location `Bhimtal, Uttarakhand`, meeting point `"Monty's den"`, Google Maps search link `https://www.google.com/maps/search/?api=1&query=The+Lake+Hideout+Bhimtal+Uttarakhand`.
-- **Estimated & assumed timestamps**:
-  - `departIso`: `2026-12-11T10:00:00+05:30` (explicit convoy departure / countdown target).
-  - `arriveIso`: `2026-12-11T18:00:00+05:30` (**ESTIMATE** — ~7.5h drive with lunch + Haldwani/Kathgodam supplies stop).
-  - `leaveIso`: `2026-12-13T09:30:00+05:30` (**ESTIMATE** — after 08:00 breakfast and pack/checkout).
-  - `homeIso`: `2026-12-13T18:00:00+05:30` (**ESTIMATE** — evening return).
-  - `rsvpDeadlineIso`: `2026-12-06T23:59:00+05:30` (assumed 5 days before departure).
-  - Explicit ISO schedule items across Fri 11–Sun 13 Dec (`13:30` lunch, `16:15` Haldwani/Kathgodam supplies, `18:00` villa arrival, Day 2 `21:30` **NEON NIGHT**, Day 3 `09:30` departure, `18:00` home) are easy to edit in `SCHEDULE_ITEMS`.
-- **Bracketed placeholders kept**: `listingUrl: '[LISTING URL]'`, `address: '[ADDRESS]'`, `hostPhone: '[PHONE]'`, `organiserPhone: '[PHONE]'`, `upiId: '[UPI ID]'`, and crew names `[NAME 2]`..`[NAME 9]`.
+<file path="src/components/LoginSheet.tsx">
+import {
+  AnimatePresence,
+  motion,
+  useReducedMotion,
+  type PanInfo,
+} from 'framer-motion'
+import { Check, KeyRound, Sparkles, X } from 'lucide-react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type KeyboardEvent,
+} from 'react'
+import { useSession, type Guest } from '../data'
+import { mapRpcError } from '../lib/errors'
+⋮----
+function codeToCells(code: string): string[]
+⋮----
+const handleCellChange = (index: number, rawValue: string) =>
+⋮----
+const handleKeyDown = (index: number, e: KeyboardEvent<HTMLInputElement>) =>
+⋮----
+const handlePaste = (index: number, e: ClipboardEvent<HTMLInputElement>) =>
+⋮----
+const handleDragEnd = (
+    _e: MouseEvent | TouchEvent | PointerEvent,
+    info: PanInfo,
+  ) =>
+⋮----
+{/* Scrim */}
+⋮----
+{/* Bottom sheet */}
+⋮----
+{/* Drag handle */}
+⋮----
+{/* 8-box code input */}
+⋮----
+onKeyDown={(e) =>
+onPaste={(e) =>
+onFocus={(e) =>
+⋮----
+{/* Confetti burst */}
+</file>
 
-## Moments Uploads & Image Pipeline (`src/lib/image.ts`, `src/data/photoStore.ts`)
-- **Client-side compression**: `processImageFile()` validates `image/*` and `<= 25 MB`, decodes via `createImageBitmap(..., { imageOrientation: 'from-image' })`, draws onto fresh `<canvas>` elements (stripping EXIF/GPS metadata), and encodes `display` (`<= 1600px` long edge, WebP `q0.78`) + `thumb` (`<= 480px` long edge, WebP `q0.7`), checking `blob.type === 'image/webp'` and falling back to `image/jpeg` on unsupported browsers (e.g., older iOS).
-- **IndexedDB persistence**: `photoStore.ts` persists `{ displayBlob, thumbBlob, metadata }` in IndexedDB (`bachparty-moments-db`, `try/catch`) with an automatic in-memory `Map` fallback; `MockTripRepo` enforces a **30 photos per guest** cap and owner-only `deletePhoto()`.
-- **Official curated images (`public/media/official/`)**: Never recompressed by the client pipeline; documented in `public/media/official/README.md` (`1600x1000`, WebP/JPEG `q85`). Gradient art placeholders remain active until real images are added.
+<file path="src/components/Poster.tsx">
+import {
+  motion,
+  useScroll,
+  useTransform,
+  type PanInfo,
+} from 'framer-motion'
+import { ChevronUp } from 'lucide-react'
+import { useId, useMemo, useRef } from 'react'
+import { formatPosterDates, useTripSettings } from '../data'
+import { usePerfBudget } from '../lib/perf'
+⋮----
+interface PosterProps {
+  variant: 'intro' | 'hero'
+  onEnter?: () => void
+}
+⋮----
+/** Deterministic PRNG (Mulberry32) for seeded star field & mountain ridges */
+function createSeededRng(seed: number): () => number
+⋮----
+interface Star {
+  x: number
+  y: number
+  r: number
+  dur: string
+  delay: string
+  baseOpacity: number
+}
+⋮----
+function generateStars(count: number): Star[]
+⋮----
+interface RidgePaths {
+  fillPath: string
+  rimPath: string
+}
+⋮----
+function generateMountainRidge(
+  seed: number,
+  baseY: number,
+  amplitude: number,
+  height: number,
+  width = 430,
+  xOffset = -20,
+): RidgePaths
+⋮----
+// Parallax ridge drift (disabled when reduced-motion or hardwareConcurrency <= 4)
+⋮----
+const handleDragEnd = (
+    _event: MouseEvent | TouchEvent | PointerEvent,
+    info: PanInfo,
+  ) =>
+⋮----
+{/* Rare shooting star (max one per 14s, transform + opacity only) */}
+⋮----
+{/* Pure SVG atmospheric sky, crescent moon, stars & 4 layered mountain ridges */}
+⋮----
+{/* Seeded twinkling stars */}
+⋮----
+{/* Thin crescent moon + soft atmospheric halo */}
+⋮----
+{/* Layer 1: Far ridge (magenta rim) + haze */}
+⋮----
+{/* Layer 2: Mid-far ridge (magenta rim) + haze */}
+⋮----
+{/* Layer 3: Mid-near ridge (cyan rim) + haze */}
+⋮----
+{/* Layer 4: Foreground ridge (cyan rim) */}
+⋮----
+{/* Vignette */}
+⋮----
+{/* 1px gold hairline frame inset 16px with corner ticks */}
+⋮----
+{/* Poster Content */}
+⋮----
+{/* Centerpiece Typography */}
+⋮----
+{/* Gold-foil shimmer every ~8s (transform + opacity only) */}
+⋮----
+{/* Slow light sweep across neon sign (transform + opacity only) */}
+⋮----
+{/* Footer */}
+⋮----
+e.stopPropagation()
+onEnter?.()
+</file>
 
-## Polish, Performance & Production Cleanup
-- **Intro cadence**: Intro poster displays once per device every **12 hours** (`bachparty.intro.lastSeenAt.v1` in `localStorage`, `try/catch`).
-- **Auto Neon Night theme**: Automatically activates from `2026-12-12T20:00:00+05:30` to `2026-12-13T04:00:00+05:30`, with a manual `"Neon Night"` toggle in `PlanScreen`.
-- **Low-end & reduced-motion guard (`src/lib/perf.ts`)**: When `prefers-reduced-motion` is enabled or `navigator.hardwareConcurrency <= 4`, star count drops (`58` -> `24`), parallax/shimmer/sweeps/shooting-star/aurora animations stop, and `.low-end-mode` removes extra `backdrop-filter` blur.
-- **AA contrast**: `--color-muted` bumped to `#B8C0D8` for >6:1 contrast against `#0B1026`/`#121A3D`.
-- **DEV-only tree-shaking**: `DevSessionBar` and mock code helper hints are strictly gated behind `import.meta.env.DEV` so Vite strips them from `dist/`.
-- **Added dependencies**: `@fontsource/playfair-display`, `@fontsource/inter` (self-hosted offline fonts), plus stack packages `tailwindcss`, `@tailwindcss/vite`, `framer-motion`, `react-router`, `lucide-react`.
+<file path="src/components/StaySheet.tsx">
+import {
+  AnimatePresence,
+  motion,
+  useReducedMotion,
+  type PanInfo,
+} from 'framer-motion'
+import {
+  CalendarPlus,
+  ExternalLink,
+  Lock,
+  MapPin,
+  Phone,
+  X,
+} from 'lucide-react'
+import { useState } from 'react'
+import {
+  HOW_TO_REACH_STEPS,
+  buildTripIcsContent,
+  isPlaceholder,
+  useSession,
+  useTripSettings,
+} from '../data'
+⋮----
+interface StaySheetProps {
+  open: boolean
+  onClose: () => void
+}
+⋮----
+const handleDragEnd = (
+    _e: MouseEvent | TouchEvent | PointerEvent,
+    info: PanInfo,
+  ) =>
+⋮----
+const handleMapsClick = () =>
+⋮----
+const handleCallHost = () =>
+⋮----
+const handleDownloadIcs = () =>
+⋮----
+{/* Scrim */}
+⋮----
+{/* Draggable bottom sheet */}
+⋮----
+{/* Drag handle */}
+⋮----
+{/* Action buttons (private details gated behind crew login) */}
+⋮----
+{/* 3-step How to reach stepper */}
+</file>
+
+<file path="src/data/index.ts">
+
+</file>
+
+<file path="src/data/mockRepo.ts">
+import { mapRpcError, RepoError } from '../lib/errors'
+import { processImageFile } from '../lib/image'
+import {
+  INITIAL_CREW,
+  INITIAL_POLL_SEEDS,
+  buildInitialCharges,
+  toPollDto,
+  type MockGuest,
+  type MockPollSeed,
+} from './mockData'
+import {
+  getAllStoredPhotos,
+  getStoredPhotoById,
+  putStoredPhoto,
+  removeStoredPhoto,
+  type StoredPhotoRecord,
+} from './photoStore'
+import type { TripRepo, UploadPhotoInput } from './repo'
+import {
+  OFFICIAL_IMAGES,
+  SCHEDULE_ITEMS,
+  TRIP_DATA,
+  stripPrivateTripFields,
+} from './trip'
+import type {
+  Charge,
+  ChargeStatus,
+  Guest,
+  OfficialImage,
+  Photo,
+  Poll,
+  RsvpStatus,
+  ScheduleItem,
+  TripStaticData,
+} from './types'
+⋮----
+function toPublicGuest(g: MockGuest): Guest
+⋮----
+function sortGuests<T extends Guest>(list: T[]): T[]
+⋮----
+function loadJsonMap<T>(key: string): Record<string, T>
+⋮----
+// Ignore storage access failures in private/restricted browsers
+⋮----
+function saveJsonMap<T>(key: string, data: Record<string, T>): void
+⋮----
+// Ignore storage access failures
+⋮----
+function loadStoredGuestId(): string | null
+⋮----
+function saveStoredGuestId(guestId: string | null): void
+⋮----
+// Ignore storage access failures
+⋮----
+class MockTripRepo implements TripRepo
+⋮----
+constructor()
+⋮----
+private toPhotoDto(record: StoredPhotoRecord): Photo
+⋮----
+async restoreSession(): Promise<Guest | null>
+⋮----
+async logout(): Promise<void>
+⋮----
+async getGuests(): Promise<Guest[]>
+⋮----
+async loginWithCode(code: string): Promise<Guest | null>
+⋮----
+async updateGuestRsvp(guestId: string, rsvp: RsvpStatus): Promise<Guest[]>
+⋮----
+async getTripSettings(isLoggedIn = false): Promise<TripStaticData>
+⋮----
+async getSchedule(): Promise<ScheduleItem[]>
+⋮----
+async getOfficialImages(): Promise<OfficialImage[]>
+⋮----
+async getCharges(guestId: string): Promise<Charge[]>
+⋮----
+async markChargePaid(chargeId: string): Promise<Charge[]>
+⋮----
+async getPolls(): Promise<Poll[]>
+⋮----
+async castVote(
+    pollId: string,
+    optionId: string,
+    guestId: string,
+  ): Promise<Poll[]>
+⋮----
+async listPhotos(): Promise<Photo[]>
+⋮----
+async uploadPhoto(input: UploadPhotoInput): Promise<Photo>
+⋮----
+async deletePhoto(photoId: string, guestId: string): Promise<void>
+</file>
+
+<file path="src/data/repo.ts">
+import type { ProcessedImage } from '../lib/image'
+import type {
+  Charge,
+  Guest,
+  OfficialImage,
+  Photo,
+  Poll,
+  RsvpStatus,
+  ScheduleItem,
+  TripStaticData,
+} from './types'
+⋮----
+export interface UploadPhotoInput {
+  guestId: string
+  file: File
+  caption?: string
+  processed?: ProcessedImage
+  onProgress?: (percent: number) => void
+}
+⋮----
+export interface TripRepo {
+  restoreSession(): Promise<Guest | null>
+  logout(): Promise<void>
+  getGuests(): Promise<Guest[]>
+  loginWithCode(code: string): Promise<Guest | null>
+  updateGuestRsvp(guestId: string, rsvp: RsvpStatus): Promise<Guest[]>
+  getTripSettings(isLoggedIn?: boolean): Promise<TripStaticData>
+  getSchedule(): Promise<ScheduleItem[]>
+  getOfficialImages(): Promise<OfficialImage[]>
+  getCharges(guestId: string): Promise<Charge[]>
+  markChargePaid(chargeId: string): Promise<Charge[]>
+  getPolls(): Promise<Poll[]>
+  castVote(pollId: string, optionId: string, guestId: string): Promise<Poll[]>
+  listPhotos(): Promise<Photo[]>
+  uploadPhoto(input: UploadPhotoInput): Promise<Photo>
+  deletePhoto(photoId: string, guestId: string): Promise<void>
+}
+⋮----
+restoreSession(): Promise<Guest | null>
+logout(): Promise<void>
+getGuests(): Promise<Guest[]>
+loginWithCode(code: string): Promise<Guest | null>
+updateGuestRsvp(guestId: string, rsvp: RsvpStatus): Promise<Guest[]>
+getTripSettings(isLoggedIn?: boolean): Promise<TripStaticData>
+getSchedule(): Promise<ScheduleItem[]>
+getOfficialImages(): Promise<OfficialImage[]>
+getCharges(guestId: string): Promise<Charge[]>
+markChargePaid(chargeId: string): Promise<Charge[]>
+getPolls(): Promise<Poll[]>
+castVote(pollId: string, optionId: string, guestId: string): Promise<Poll[]>
+listPhotos(): Promise<Photo[]>
+uploadPhoto(input: UploadPhotoInput): Promise<Photo>
+deletePhoto(photoId: string, guestId: string): Promise<void>
+</file>
+
+<file path="src/data/session.tsx">
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import { tripRepo } from './repoClient'
+import { SessionContext, type SessionContextValue } from './sessionContext'
+import type { Guest } from './types'
+⋮----
+function readUrlCodeParam(): string
+⋮----
+// Ignore URL parsing errors
+⋮----
+export function SessionProvider({ children }: { children: ReactNode })
+</file>
+
+<file path="src/data/sessionContext.ts">
+import { createContext, useContext } from 'react'
+import type { Guest } from './types'
+⋮----
+export interface SessionContextValue {
+  currentGuest: Guest | null
+  isLoggedIn: boolean
+  activeGuestId: string | null
+  isLoginSheetOpen: boolean
+  prefillCode: string
+  toggleDevSession: () => void
+  loginWithCode: (code: string) => Promise<Guest | null>
+  logout: () => Promise<void>
+  openLoginSheet: (onSuccess?: (guest: Guest) => void) => void
+  closeLoginSheet: () => void
+  consumePendingLoginCallback: (guest: Guest) => void
+}
+⋮----
+export function useSession(): SessionContextValue
+</file>
+
+<file path="src/data/trip.ts">
+import type { OfficialImage, ScheduleItem, TripStaticData } from './types'
+⋮----
+/**
+ * Static trip configuration for Monty's Bachelor Weekend.
+ * Bracketed fields remain intentional placeholders until filled in.
+ */
+⋮----
+arriveIso: '2026-12-11T18:00:00+05:30', // ESTIMATE
+leaveIso: '2026-12-13T09:30:00+05:30', // ESTIMATE
+homeIso: '2026-12-13T18:00:00+05:30', // ESTIMATE
+⋮----
+export function stripPrivateTripFields(data: TripStaticData): TripStaticData
+⋮----
+/** Allowed invite code alphabet (excludes I, L, O, 0, 1 for readability) */
+⋮----
+export function isPlaceholder(value: string): boolean
+⋮----
+export function formatPosterDates(
+  startIso = TRIP_DATA.departIso,
+  endIso = TRIP_DATA.homeIso,
+): string
+⋮----
+export function formatStayDates(
+  startIso = TRIP_DATA.departIso,
+  endIso = TRIP_DATA.homeIso,
+): string
+⋮----
+export function formatShortDate(iso: string): string
+⋮----
+// Day 1 — Fri 11 Dec
+⋮----
+startIso: '2026-12-11T18:00:00+05:30', // ESTIMATE
+⋮----
+// Day 2 — Sat 12 Dec
+⋮----
+// Day 3 — Sun 13 Dec
+⋮----
+startIso: '2026-12-13T09:30:00+05:30', // ESTIMATE
+⋮----
+startIso: '2026-12-13T18:00:00+05:30', // ESTIMATE
+⋮----
+function toIcsTimestamp(iso: string): string
+⋮----
+export function buildTripIcsContent(settings: TripStaticData = TRIP_DATA): string
+</file>
+
+<file path="src/data/types.ts">
+export type RsvpStatus = 'in' | 'out' | 'pending'
+⋮----
+export type AccentToken = 'magenta' | 'cyan' | 'teal' | 'coral' | 'gold'
+⋮----
+export type ChargeStatus = 'unpaid' | 'marked_paid' | 'confirmed'
+⋮----
+export type ScheduleIcon =
+  | 'wine'
+  | 'flame'
+  | 'mountain'
+  | 'sparkles'
+  | 'coffee'
+  | 'car'
+  | 'compass'
+  | 'utensils'
+  | 'footprints'
+  | 'dice'
+  | 'sunset'
+  | 'shopping'
+⋮----
+export interface Guest {
+  id: string
+  name: string
+  nickname: string
+  tagline: string
+  initials: string
+  role: 'groom' | 'organiser' | 'crew'
+  rsvp: RsvpStatus
+  accent: AccentToken
+}
+⋮----
+export interface ScheduleItem {
+  id: string
+  day: 1 | 2 | 3
+  title: string
+  subtitle: string
+  startIso: string
+  endIso?: string
+  location: string
+  dressCode?: string
+  accent: AccentToken
+  highlight?: boolean
+  icon?: ScheduleIcon
+}
+⋮----
+export interface Photo {
+  id: string
+  guestId: string
+  uploaderName?: string
+  url: string
+  thumbUrl: string
+  width: number
+  height: number
+  caption: string
+  createdAt: string
+}
+⋮----
+export interface OfficialImage {
+  id: string
+  title: string
+  caption: string
+  dayLabel: string
+  takenBy: string
+  gradient: string
+  aspectRatio: 'portrait' | 'square' | 'landscape' | 'tall'
+  url?: string
+}
+⋮----
+export interface Charge {
+  id: string
+  guestId: string
+  title: string
+  amount: number
+  currency: string
+  dueDate: string | null
+  status: ChargeStatus
+  adminNote?: string
+}
+⋮----
+export interface PollOption {
+  id: string
+  label: string
+  votes: number
+}
+⋮----
+export interface Poll {
+  id: string
+  question: string
+  closesAtIso: string | null
+  isOpen: boolean
+  options: PollOption[]
+  myOptionId: string | null
+}
+⋮----
+export interface TripStaticData {
+  groom: string
+  title: string
+  villaName: string
+  place: string
+  meetingPoint: string
+  departIso: string
+  arriveIso: string
+  leaveIso: string
+  homeIso: string
+  rsvpDeadlineIso: string
+  mapsUrl: string
+  listingUrl: string
+  address: string
+  hostPhone: string
+  organiserPhone: string
+  upiId: string
+  crewPlaceholder: string
+  crewCount: number
+}
+</file>
+
+<file path="src/screens/HomeScreen.tsx">
+import { motion } from 'framer-motion'
+import { ArrowUpRight, Check, MapPin, X } from 'lucide-react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
+import { CountdownTile } from '../components/CountdownTile'
+import { CrewSheet } from '../components/CrewSheet'
+import { CrewTile } from '../components/CrewTile'
+import { NextUpTile } from '../components/NextUpTile'
+import { Poster } from '../components/Poster'
+import { StaySheet } from '../components/StaySheet'
+import {
+  formatShortDate,
+  formatStayDates,
+  tripRepo,
+  useSession,
+  useToast,
+  useTripSettings,
+  type Guest,
+  type OfficialImage,
+  type Photo,
+  type RsvpStatus,
+  type ScheduleItem,
+} from '../data'
+import { notifyRepoError } from '../lib/errors'
+import { usePerfBudget } from '../lib/perf'
+import { usePollingRefresh } from '../lib/usePollingRefresh'
+⋮----
+// Silent on background refresh
+⋮----
+const handleRsvp = (status: 'in' | 'out') =>
+⋮----
+{/* Shorter Hero Poster */}
+⋮----
+{/* Playful classy tagline */}
+⋮----
+{/* 2-Column Bento Grid (consistent 8px spacing: gap-4 = 16px) */}
+⋮----
+{/* 1. Countdown (full width) */}
+⋮----
+{/* 2. Stay tile (1 col) */}
+⋮----
+{/* 3. RSVP tile (1 col) */}
+⋮----
+{/* 4. Next up (full width) */}
+⋮----
+{/* 5. Moments (latest uploads + official highlights) */}
+⋮----
+{/* 6. Crew (full width — opens full-screen Meet the crew sheet) */}
+</file>
+
+<file path="src/screens/PayScreen.tsx">
+import { motion, useReducedMotion } from 'framer-motion'
+import { Check, CheckCircle2, Clock3, Copy, Lock, ShieldCheck } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  formatShortDate,
+  isPlaceholder,
+  tripRepo,
+  useSession,
+  useToast,
+  useTripSettings,
+  type Charge,
+  type ChargeStatus,
+} from '../data'
+import { notifyRepoError } from '../lib/errors'
+⋮----
+function formatInr(amount: number): string
+⋮----
+function ProgressRing({ paid, total }: { paid: number; total: number })
+⋮----
+export function PayScreen()
+⋮----
+const handleCopyUpi = async () =>
+⋮----
+const handleMarkPaid = (chargeId: string) =>
+⋮----
+Paid / marked:
+
+⋮----
+onClick={() =>
+</file>
+
+<file path="src/screens/PlanScreen.tsx">
+import {
+  AnimatePresence,
+  motion,
+  useReducedMotion,
+  type PanInfo,
+} from 'framer-motion'
+import {
+  Car,
+  Check,
+  Clock3,
+  Coffee,
+  Compass,
+  Dices,
+  Flame,
+  Footprints,
+  MapPin,
+  Mountain,
+  ShoppingBag,
+  Sparkles,
+  Sunset,
+  Utensils,
+  Wine,
+} from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  formatShortDate,
+  tripRepo,
+  useNeonNight,
+  useSession,
+  useToast,
+  useTripSettings,
+  type Poll,
+  type ScheduleIcon,
+  type ScheduleItem,
+} from '../data'
+import { notifyRepoError } from '../lib/errors'
+import { usePollingRefresh } from '../lib/usePollingRefresh'
+⋮----
+type PlanTab = 'schedule' | 'polls'
+type TripDay = 1 | 2 | 3
+⋮----
+function formatTime(iso: string): string
+⋮----
+function formatClosesIn(
+  closesAtIso: string | null,
+  isOpen: boolean,
+  nowMs: number,
+): {
+  label: string
+  closed: boolean
+}
+⋮----
+function isDay2Night(item: ScheduleItem): boolean
+⋮----
+// Silent on background refresh
+⋮----
+const selectDay = (nextDay: TripDay) =>
+⋮----
+const handleScheduleSwipe = (
+    _e: MouseEvent | TouchEvent | PointerEvent,
+    info: PanInfo,
+  ) =>
+⋮----
+const handleVote = (poll: Poll, optionId: string) =>
+⋮----
+{/* Segmented Control: Schedule | Polls */}
+⋮----
+{/* Day 1 / 2 / 3 Chips */}
+⋮----
+{/* Horizontal swipe container for timeline */}
+</file>
+
+<file path=".gitignore">
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+*.zip
+.env
+.env.*
+!.env.example
+</file>
+
+<file path="src/App.tsx">
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
+import { Suspense, lazy, useEffect, useState } from 'react'
+import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router'
+import { DevSessionBar } from './components/DevSessionBar'
+import { LoginSheet } from './components/LoginSheet'
+import { Poster } from './components/Poster'
+import { TabBar } from './components/TabBar'
+import {
+  SessionProvider,
+  ThemeProvider,
+  ToastProvider,
+  TripSettingsProvider,
+  useNeonNight,
+  useSession,
+} from './data'
+import { usePerfBudget } from './lib/perf'
+import { HomeScreen } from './screens/HomeScreen'
+import { MomentsScreen } from './screens/MomentsScreen'
+import { PayScreen } from './screens/PayScreen'
+import { PlanScreen } from './screens/PlanScreen'
+⋮----
+function shouldShowIntro(): boolean
+⋮----
+function markIntroSeen(): void
+⋮----
+// Ignore storage errors in restricted environments
+⋮----
+function AdminRouteFallback()
+⋮----
+{/* Subtle 6% SVG-noise grain overlay */}
+⋮----
+{/* Ambient Neon Night tint when active on guest screens */}
+⋮----
+{/* Dev-only session & intro replay bar (tree-shaken in production builds) */}
+⋮----
+{/* Floating glass pill navigation */}
+⋮----
+{/* Shared 8-box invite code sheet */}
+⋮----
+{/* First-visit full-bleed poster intro (once per 12h per device) */}
 </file>
 
 <file path="package.json">
@@ -1479,7 +3368,9 @@ import App from './App.tsx'
   "dependencies": {
     "@fontsource/inter": "^5.3.0",
     "@fontsource/playfair-display": "^5.3.0",
+    "@supabase/supabase-js": "^2.120.0",
     "@tailwindcss/vite": "^4.3.5",
+    "fflate": "^0.8.3",
     "framer-motion": "^14.14.0",
     "lucide-react": "^1.86.0",
     "react": "^19.3.1",
@@ -1507,6 +3398,59 @@ import App from './App.tsx'
 }
 </file>
 
+<file path="NOTES.md">
+# Design Decisions, Defaults & Assumptions
+
+## Real Trip Configuration & Estimated Times (`src/data/trip.ts`)
+- **Trip identity**: Groom `Monty`, title `"Monty's Bachelor Weekend"`, villa `The Lake Hideout`, location `Bhimtal, Uttarakhand`, meeting point `"Monty's den"`, Google Maps search link `https://www.google.com/maps/search/?api=1&query=The+Lake+Hideout+Bhimtal+Uttarakhand`.
+- **Estimated & assumed timestamps**:
+  - `departIso`: `2026-12-11T10:00:00+05:30` (explicit convoy departure / countdown target).
+  - `arriveIso`: `2026-12-11T18:00:00+05:30` (**ESTIMATE** — ~7.5h drive with lunch + Haldwani/Kathgodam supplies stop).
+  - `leaveIso`: `2026-12-13T09:30:00+05:30` (**ESTIMATE** — after 08:00 breakfast and pack/checkout).
+  - `homeIso`: `2026-12-13T18:00:00+05:30` (**ESTIMATE** — evening return).
+  - `rsvpDeadlineIso`: `2026-12-06T23:59:00+05:30` (assumed 5 days before departure).
+  - Explicit ISO schedule items across Fri 11–Sun 13 Dec (`13:30` lunch, `16:15` Haldwani/Kathgodam supplies, `18:00` villa arrival, Day 2 `21:30` **NEON NIGHT**, Day 3 `09:30` departure, `18:00` home) are easy to edit in `SCHEDULE_ITEMS`.
+- **Bracketed placeholders kept**: `listingUrl: '[LISTING URL]'`, `address: '[ADDRESS]'`, `hostPhone: '[PHONE]'`, `organiserPhone: '[PHONE]'`, `upiId: '[UPI ID]'`, and crew names `[NAME 2]`..`[NAME 9]`.
+
+## Moments Uploads & Image Pipeline (`src/lib/image.ts`, `src/data/photoStore.ts`)
+- **Client-side compression**: `processImageFile()` validates `image/*` and `<= 25 MB`, decodes via `createImageBitmap(..., { imageOrientation: 'from-image' })`, draws onto fresh `<canvas>` elements (stripping EXIF/GPS metadata), and encodes `display` (`<= 1600px` long edge, WebP `q0.78`) + `thumb` (`<= 480px` long edge, WebP `q0.7`), checking `blob.type === 'image/webp'` and falling back to `image/jpeg` on unsupported browsers (e.g., older iOS).
+- **IndexedDB persistence**: `photoStore.ts` persists `{ displayBlob, thumbBlob, metadata }` in IndexedDB (`bachparty-moments-db`, `try/catch`) with an automatic in-memory `Map` fallback; `MockTripRepo` enforces a **30 photos per guest** cap and owner-only `deletePhoto()`.
+- **Official curated images (`public/media/official/`)**: Never recompressed by the client pipeline; documented in `public/media/official/README.md` (`1600x1000`, WebP/JPEG `q85`). Gradient art placeholders remain active until real images are added.
+
+## Polish, Performance & Production Cleanup
+- **Intro cadence**: Intro poster displays once per device every **12 hours** (`bachparty.intro.lastSeenAt.v1` in `localStorage`, `try/catch`).
+- **Auto Neon Night theme**: Automatically activates from `2026-12-12T20:00:00+05:30` to `2026-12-13T04:00:00+05:30`, with a manual `"Neon Night"` toggle in `PlanScreen`.
+- **Low-end & reduced-motion guard (`src/lib/perf.ts`)**: When `prefers-reduced-motion` is enabled or `navigator.hardwareConcurrency <= 4`, star count drops (`58` -> `24`), parallax/shimmer/sweeps/shooting-star/aurora animations stop, and `.low-end-mode` removes extra `backdrop-filter` blur.
+- **AA contrast**: `--color-muted` bumped to `#B8C0D8` for >6:1 contrast against `#0B1026`/`#121A3D`.
+- **DEV-only tree-shaking**: `DevSessionBar` and mock code helper hints are strictly gated behind `import.meta.env.DEV` so Vite strips them from `dist/`.
+- **Added dependencies**: `@fontsource/playfair-display`, `@fontsource/inter` (self-hosted offline fonts), `@supabase/supabase-js` (Supabase Auth, PostgREST & Storage client), `fflate` (client-side ZIP archive builder for admin `"Download all (ZIP)"` inside the lazy `#/admin` chunk), plus stack packages `tailwindcss`, `@tailwindcss/vite`, `framer-motion`, `react-router`, `lucide-react`.
+
+## Supabase Data Layer (`src/lib/supabase.ts`, `src/data/supabaseRepo.ts`, `src/data/tripSettings.tsx`)
+- **Client & routing**: `createClient` configured with `persistSession: true`, `autoRefreshToken: true`, `detectSessionInUrl: false` (compatible with `HashRouter`). `.env.example` documents `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (no `service_role` key anywhere).
+- **Production bundle isolation**: Sample invite codes and mock seed data live in `src/data/mockData.ts` / `src/data/mockRepo.ts`, imported dynamically only inside `import.meta.env.DEV` when Supabase env vars are missing. Verified `CREW24K9` and `MNTY26GR` are absent from `dist/`.
+- **Settings & privacy**: `useTripSettings()` renders public defaults immediately, merges `site_settings` (`'trip'`) and (when logged in) `member_settings` (`'trip_private'`), treats empty strings as placeholders, and strips `address`, `mapsUrl`, `listingUrl`, `hostPhone`, `organiserPhone`, and `upiId` while logged out. `StaySheet` prompts logged-out visitors to enter their invite code.
+- **Polling refresh**: `usePollingRefresh()` refreshes guests, polls, and schedule every 20s while `document.visibilityState === 'visible'` and on window focus (no Realtime).
+- **Live DB grants note from `scripts/smoke.mjs`**: Running `node --env-file=.env.local scripts/smoke.mjs` passed `auth.signInAnonymously` and `crew_public` (`15 rows, no invite_code`), while `guests`, `charges`, and `site_settings` returned `permission denied for table ...` because `supabase/schema.sql` grants `SELECT` on the views (`crew_public`, `poll_results`) but relies on default schema privileges for the base tables. Run these grants in Supabase SQL Editor alongside `supabase/seed_schedule.sql`:
+  ```sql
+  grant select on public.site_settings, public.schedule_items, public.polls, public.poll_options, public.photos to anon, authenticated;
+  grant select on public.guests, public.member_settings, public.charges, public.poll_votes to authenticated;
+  grant delete on public.photos to authenticated;
+  ```
+
+## Moments Storage, Viewer Download & Photo Smoke Test
+- **Storage layout & caching**: Display and thumbnail images are uploaded to `moments` at `${guestId}/${uuid}.${ext}` and `${guestId}/${uuid}_t.${ext}` (`ext` derived from `blob.type`: `webp` or `jpg`) with `cacheControl: '31536000'` and `upsert: false`. If `add_photo` fails (e.g., `photo_limit`), both objects are removed from storage and a friendly error toast is shown.
+- **Gallery-ready JPEG download**: `downloadImageAsJpeg()` (`src/lib/image.ts`) fetches the display image (`mode: 'cors'`), re-encodes to `image/jpeg` (`q0.92`) on a `<canvas>`, and calls `navigator.share({ files })` when `navigator.canShare({ files })` is true (so iOS shows "Save Image"), falling back to an `<a download>` object URL named `monty-weekend-<n>.jpg`.
+- **Polling & viewer stability**: `MomentsScreen` polls `listPhotos()` every 20s while visible (`usePollingRefresh`), increments the `"N new photos"` pill for newly discovered IDs, and tracks the open viewer photo by `id` (`viewerItemId`) so background updates never shift the viewed frame.
+- **Smoke test**: `node --env-file=.env.local scripts/smoke-photos.mjs <INVITE_CODE>` verifies anonymous auth, `claim_guest`, RLS blocking uploads to another guest's folder, display + `_t` uploads, `add_photo`, `photos` + `crew_public(name)` listing, and DB-first delete + `storage.remove`.
+
+## Hidden Admin Area (`#/admin`, `src/data/adminRepo.ts`)
+- **Session replacement**: Because `adminRepo` shares the same Supabase client (`persistSession: true` in `localStorage`), signing in as admin at `#/admin` replaces any active anonymous guest session in that browser. To use the guest view again on the same browser, sign out of `#/admin` and re-enter an invite code (or use a private window).
+- **Code splitting & isolation**: `#/admin` is loaded via `React.lazy(() => import('./screens/AdminScreen'))` in `src/App.tsx` and is never linked from guest screens, so guests never download `AdminScreen` or `adminRepo.ts`.
+- **Split helper rounding**: Whole-rupee totals distribute `Math.floor(total / count)` with `+₹1` to the first `total % count` paying guests (decimal totals split in paise) so the sum always equals the entered total.
+- **Admin smoke test**: `node --env-file=.env.local scripts/smoke-admin.mjs` reads `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `.env.local` (never `VITE_`-prefixed, so credentials never enter the client bundle).
+- **IST timestamps & ZIP export**: Admin `Details`, `Polls`, and `Schedule` `datetime-local` inputs convert deterministically to/from IST (`+05:30`) regardless of browser timezone (`isoToIstLocalInput` / `istLocalInputToIso`). Admin `"Download all (ZIP)"` uses `fflate.zip` with `{ level: 0 }` (store-only for already-compressed JPEG/WebP) and fetches display images with concurrency `4`.
+</file>
+
 <file path="PROGRESS.md">
 # Progress
 
@@ -1521,6 +3465,39 @@ import App from './App.tsx'
 - [x] `MomentsScreen` shimmer skeletons, staggered wall reveal, `"N new photos"` pill, lazy `width`/`height` thumbs, display-res fullscreen viewer with uploader/time & delete, plus `public/media/official/README.md`
 - [x] Home Moments strip showing latest uploads + official highlights, tactile tile press, countdown digit glow, RSVP accept confetti, 8px spacing, AA muted contrast, `"The Final Weekend"` tagline
 - [x] Poster aurora drift, rare shooting star, neon light sweep, gold-foil shimmer (transform/opacity only); 12-hour `localStorage` intro gate; `ThemeProvider` auto Neon Night + Plan toggle; `hardwareConcurrency <= 4` & `prefers-reduced-motion` guard; DEV-only tree-shaking
+
+## Phase 4 — Supabase Data Layer Swap (Complete)
+- [x] `@supabase/supabase-js` client in `src/lib/supabase.ts` (`persistSession: true`, `autoRefreshToken: true`, `detectSessionInUrl: false` for `HashRouter`) and `.env.example`
+- [x] `src/data/supabaseRepo.ts` implementing `TripRepo`, with `src/data/repoClient.ts` + `src/data/index.ts` exporting it when env vars exist and dynamically importing `mockRepo` only in `import.meta.env.DEV` (verified `CREW24K9` and `MNTY26GR` absent from `dist/`)
+- [x] Anonymous auth + `claim_guest` / `get_me` session restore / `signOut`, public `Guest` type without `inviteCode`, and `crew_public` ordering (`groom`, `organiser`, then `name`)
+- [x] Snake_case -> camelCase mapping, friendly error toasts (`src/data/toast.tsx`, `src/lib/errors.ts`), updated `Poll` DTO (`options[].votes` + `myOptionId`), `useTripSettings()` context hook gating private stay/payment fields behind login, and `supabase/seed_schedule.sql`
+- [x] 20s visible-tab & window-focus polling refresh (`src/lib/usePollingRefresh.ts`) for guests, polls, schedule, and moments
+- [x] Smoke test script `scripts/smoke.mjs` added and executed against Supabase
+
+## Phase 5 — Moments Storage, Viewer Download & Polling (Complete)
+- [x] `supabaseTripRepo.listPhotos()` queries `photos` ordered by `created_at desc` with `crew_public(name)` join and builds `url` / `thumbUrl` via `storage.from('moments').getPublicUrl()`
+- [x] `supabaseTripRepo.uploadPhoto()` runs `processImageFile`, uploads `${guestId}/${uuid}.${ext}` and `${guestId}/${uuid}_t.${ext}` (`webp`/`jpg` from blob type, `cacheControl: '31536000'`, `upsert: false`), calls `rpc('add_photo')`, cleans up uploaded storage objects on RPC failure, and drives `UploadSheet` progress ring across both uploads
+- [x] `supabaseTripRepo.deletePhoto()` deletes the `photos` row first then calls `storage.remove([path, thumb_path])`
+- [x] Fullscreen viewer Download button (`monty-weekend-<n>.jpg`) converts display image to JPEG (`q0.92`) via `<canvas>` and shares via `navigator.share({ files })` when supported, else `<a download>` with object URL + error toast on failure
+- [x] 20s visible-tab `listPhotos` polling updates the `"N new photos"` pill while preserving lazy-loaded `width`/`height` thumbs
+- [x] Added `scripts/smoke-photos.mjs` testing sign-in, `claim_guest`, cross-guest folder upload block, upload, `add_photo`, list with join, and delete + storage cleanup
+
+## Phase 6 — Hidden Admin Console: Guests, RSVPs & Payments (Complete)
+- [x] Lazy-loaded `#/admin` route (`React.lazy(() => import('./screens/AdminScreen'))`) unlinked from guest UI; guest `TabBar`, `LoginSheet`, `DevSessionBar`, and intro `Poster` hidden on `/admin`
+- [x] Admin email/password auth (`signInWithPassword` + `rpc('is_admin')` verification, signing out and showing `"Not authorized"` if false) with persisted session & sign-out
+- [x] Dedicated `src/data/adminRepo.ts` with `listGuestsAdmin`, `addGuest`, `updateGuest`, `deleteGuest`, `regenerateCode` (`crypto.getRandomValues` + unique retry), `setRsvp`, `listChargesAdmin`, `addCharges`, `updateCharge`, `deleteCharge`, and `deleteChargesByTitle`
+- [x] Responsive Midnight Mountain Neon admin shell (`390px` cards, `>= 768px` tables) with `Guests | RSVPs | Payments` tabs, loading/empty/error states, write toasts, and `ConfirmDialog` for deletes
+- [x] `Guests` tab: CRUD, code regeneration, copy invite link, WhatsApp share, and copy all invite links
+- [x] `RSVPs` tab: live `in` / `out` / `pending` counts, settings deadline, and per-guest status controls
+- [x] `Payments` tab: summary cards (`Expected`, `Marked paid`, `Confirmed`, `Outstanding`), one-tap `Confirm` queue, Split helper with exact-sum rounding + live preview, single-charge form, editable guest × charge matrix, column/row totals, WhatsApp `"Remind"`, and charge/bulk-title deletes
+- [x] Added and executed `scripts/smoke-admin.mjs` verifying admin login, `is_admin`, guest codes, charge insert/delete, and anonymous RLS rejection
+
+## Phase 7 — Admin Console: Polls, Details, Schedule & Photos (Complete)
+- [x] `Polls` tab (`AdminPollsTab.tsx`): live `poll_results` bars, create poll (2–6 options, optional IST close time), close/reopen (`is_open`), delete, and edit question/options guarded to zero-vote polls
+- [x] `Details` tab (`AdminDetailsTab.tsx`): `site_settings` (`'trip'`) and `member_settings` (`'trip_private'`) forms with `"Visible to everyone"` vs `"Visible only after entering a code"` badges, IST (`+05:30`) `datetime-local` inputs, light URL/phone validation, and `upsert` on `key`
+- [x] `Schedule` tab (`AdminScheduleTab.tsx`): Day 1–3 grouped itinerary with add/edit/delete, `sort_order` up/down reordering, supported icons/accents/highlight toggle, and `"Load defaults from trip.ts"` when empty
+- [x] `Photos` tab (`AdminPhotosTab.tsx`): moderation grid with uploader/date, DB-first delete + `moments` storage cleanup, and `"Download all (ZIP)"` powered by `fflate` (concurrency 4, progress bar, `<uploader>-<n>.<ext>`)
+- [x] Extended `scripts/smoke-admin.mjs` with `site_settings` upsert/restore, test poll insert/delete, and anonymous write-block verification
 </file>
 
 </files>

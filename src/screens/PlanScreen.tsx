@@ -5,6 +5,7 @@ import {
   type PanInfo,
 } from 'framer-motion'
 import {
+  CalendarPlus,
   Car,
   Check,
   Clock3,
@@ -22,6 +23,10 @@ import {
   Wine,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  CalendarSheet,
+  type CalendarSheetTarget,
+} from '../components/CalendarSheet'
 import {
   formatShortDate,
   tripRepo,
@@ -134,6 +139,8 @@ export function PlanScreen() {
   const [schedule, setSchedule] = useState<ScheduleItem[]>([])
   const [polls, setPolls] = useState<Poll[]>([])
   const [nowMs, setNowMs] = useState(() => Date.now())
+  const [calendarTarget, setCalendarTarget] =
+    useState<CalendarSheetTarget | null>(null)
 
   const refreshPlan = useCallback(async () => {
     const [s, p] = await Promise.all([
@@ -472,21 +479,35 @@ export function PlanScreen() {
                           {item.subtitle}
                         </p>
 
-                        <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-ivory/85">
-                          <span className="inline-flex items-center gap-1">
-                            <MapPin
-                              size={12}
-                              className={
-                                isMagentaNight ? 'text-magenta' : 'text-cyan'
-                              }
-                            />
-                            {item.location}
-                          </span>
-                          {item.dressCode && (
-                            <span className="rounded-full border border-magenta/45 bg-magenta/12 px-2.5 py-0.5 text-[10.5px] text-ivory">
-                              {item.dressCode}
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ivory/85">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin
+                                size={12}
+                                className={
+                                  isMagentaNight ? 'text-magenta' : 'text-cyan'
+                                }
+                              />
+                              {item.location}
                             </span>
-                          )}
+                            {item.dressCode && (
+                              <span className="rounded-full border border-magenta/45 bg-magenta/12 px-2.5 py-0.5 text-[10.5px] text-ivory">
+                                {item.dressCode}
+                              </span>
+                            )}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCalendarTarget({ kind: 'item', item })
+                            }
+                            aria-label={`Add ${item.title} to calendar`}
+                            className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full border border-gold/30 bg-white/5 px-3 text-[11px] font-medium text-cyan transition-colors hover:bg-white/12"
+                          >
+                            <CalendarPlus size={12} />
+                            <span>Add</span>
+                          </button>
                         </div>
                       </div>
                     </motion.article>
@@ -612,6 +633,11 @@ export function PlanScreen() {
           })}
         </section>
       )}
+
+      <CalendarSheet
+        target={calendarTarget}
+        onClose={() => setCalendarTarget(null)}
+      />
     </div>
   )
 }

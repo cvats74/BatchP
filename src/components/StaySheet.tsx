@@ -13,13 +13,8 @@ import {
   X,
 } from 'lucide-react'
 import { useState } from 'react'
-import {
-  HOW_TO_REACH_STEPS,
-  buildTripIcsContent,
-  isPlaceholder,
-  useSession,
-  useTripSettings,
-} from '../data'
+import { HOW_TO_REACH_STEPS, isPlaceholder, useSession, useTripSettings } from '../data'
+import { CalendarSheet } from './CalendarSheet'
 
 interface StaySheetProps {
   open: boolean
@@ -37,6 +32,7 @@ export function StaySheet({ open, onClose }: StaySheetProps) {
   const { isLoggedIn, openLoginSheet } = useSession()
   const settings = useTripSettings()
   const [notice, setNotice] = useState<string | null>(null)
+  const [calendarOpen, setCalendarOpen] = useState(false)
 
   const handleDragEnd = (
     _e: MouseEvent | TouchEvent | PointerEvent,
@@ -73,18 +69,8 @@ export function StaySheet({ open, onClose }: StaySheetProps) {
     window.location.href = `tel:${settings.hostPhone.replace(/\s+/g, '')}`
   }
 
-  const handleDownloadIcs = () => {
-    const content = buildTripIcsContent(settings)
-    const blob = new Blob([content], { type: 'text/calendar;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'bachelor-weekend.ics'
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-    URL.revokeObjectURL(url)
-    setNotice('Calendar invite (.ics) downloaded.')
+  const handleOpenCalendar = () => {
+    setCalendarOpen(true)
   }
 
   const hasAddress = isLoggedIn && !isPlaceholder(settings.address)
@@ -179,11 +165,11 @@ export function StaySheet({ open, onClose }: StaySheetProps) {
 
                 <button
                   type="button"
-                  onClick={handleDownloadIcs}
+                  onClick={handleOpenCalendar}
                   className="col-span-2 flex min-h-[44px] items-center justify-center gap-2 rounded-2xl border border-magenta/40 bg-magenta/12 px-4 text-xs font-medium text-ivory transition-colors hover:bg-magenta/20"
                 >
                   <CalendarPlus size={14} className="text-magenta" />
-                  <span>Add to Calendar (.ics)</span>
+                  <span>Add to calendar</span>
                 </button>
               </div>
             ) : (
@@ -207,11 +193,11 @@ export function StaySheet({ open, onClose }: StaySheetProps) {
 
                 <button
                   type="button"
-                  onClick={handleDownloadIcs}
+                  onClick={handleOpenCalendar}
                   className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border border-gold/30 bg-white/5 px-4 text-xs font-medium text-ivory transition-colors hover:bg-white/10"
                 >
                   <CalendarPlus size={14} className="text-cyan" />
-                  <span>Add to Calendar (.ics)</span>
+                  <span>Add to calendar</span>
                 </button>
               </div>
             )}
@@ -254,6 +240,11 @@ export function StaySheet({ open, onClose }: StaySheetProps) {
           </motion.div>
         </div>
       )}
+
+      <CalendarSheet
+        target={calendarOpen ? { kind: 'trip' } : null}
+        onClose={() => setCalendarOpen(false)}
+      />
     </AnimatePresence>
   )
 }
