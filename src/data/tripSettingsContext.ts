@@ -1,8 +1,16 @@
 import { createContext, useContext } from 'react'
-import type { TripStaticData } from './types'
+import { DEFAULT_SITE_CONFIG } from '../lib/siteConfig'
+import type {
+  AppearanceSettings,
+  LayoutSettings,
+  SiteConfig,
+  TextOverrides,
+  TripStaticData,
+} from './types'
 
 export interface TripSettingsContextValue {
   settings: TripStaticData
+  siteConfig: SiteConfig
   refreshSettings: () => Promise<void>
 }
 
@@ -27,4 +35,19 @@ export function useTripSettingsRefresh(): () => Promise<void> {
     )
   }
   return ctx.refreshSettings
+}
+
+export function useAppearance(): AppearanceSettings {
+  const ctx = useContext(TripSettingsContext)
+  return ctx?.siteConfig.appearance ?? DEFAULT_SITE_CONFIG.appearance
+}
+
+export function useTexts(): TextOverrides {
+  const ctx = useContext(TripSettingsContext)
+  return ctx?.siteConfig.texts ?? DEFAULT_SITE_CONFIG.texts
+}
+
+export function useLayout(): LayoutSettings {
+  const ctx = useContext(TripSettingsContext)
+  return ctx?.siteConfig.layout ?? DEFAULT_SITE_CONFIG.layout
 }

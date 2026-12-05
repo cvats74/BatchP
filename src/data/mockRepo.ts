@@ -1,5 +1,6 @@
 import { mapRpcError, RepoError } from '../lib/errors'
 import { processImageFile } from '../lib/image'
+import { DEFAULT_SITE_CONFIG } from '../lib/siteConfig'
 import {
   INITIAL_CREW,
   INITIAL_POLL_SEEDS,
@@ -31,6 +32,7 @@ import type {
   Poll,
   RsvpStatus,
   ScheduleItem,
+  SiteConfig,
   TripStaticData,
 } from './types'
 
@@ -217,6 +219,10 @@ class MockTripRepo implements TripRepo {
     return isLoggedIn
       ? { ...TRIP_DATA }
       : stripPrivateTripFields(TRIP_DATA)
+  }
+
+  async getSiteConfig(): Promise<SiteConfig> {
+    return DEFAULT_SITE_CONFIG
   }
 
   async getSchedule(): Promise<ScheduleItem[]> {

@@ -3,6 +3,11 @@ const DISPLAY_MAX_EDGE = 1600
 const THUMB_MAX_EDGE = 480
 const DISPLAY_QUALITY = 0.78
 const THUMB_QUALITY = 0.7
+const COVER_MAX_EDGE = 1600
+const COVER_QUALITY = 0.85
+const POSTER_MAX_EDGE = 2400
+const POSTER_QUALITY = 0.9
+const POSTER_MAX_BYTES = 3 * 1024 * 1024
 const DOWNLOAD_JPEG_QUALITY = 0.92
 
 export interface ProcessedImage {
@@ -14,6 +19,18 @@ export interface ProcessedImage {
   displayBytes: number
   thumbBytes: number
   mimeType: 'image/webp' | 'image/jpeg'
+  summaryLabel: string
+}
+
+export interface ProcessedAsset {
+  blob: Blob
+  width: number
+  height: number
+  originalBytes: number
+  bytes: number
+  mimeType: 'image/webp' | 'image/jpeg'
+  luminance: number
+  suggestedOverlay: number
   summaryLabel: string
 }
 
@@ -135,6 +152,137 @@ export async function processImageFile(file: File): Promise<ProcessedImage> {
       thumbBytes: thumb.blob.size,
       mimeType: display.mimeType,
       summaryLabel: `${formatBytes(file.size)} -> ${formatBytes(display.blob.size)}`,
+    }
+  } finally {
+    bitmap.close()
+  }
+}
+
+function validateImageInput(file: File): void {
+  if (!file.type.startsWith('image/')) {
+    throw new Error(`"${file.name}" is not a supported image file.`)
+  }
+  if (file.size > MAX_INPUT_BYTES) {
+    throw new Error(
+      `"${file.name}" is ${formatBytes(file.size)} (max 25 MB).`,
+    )
+  }
+}
+
+/**
+ * Measures mean perceived luminance (0..1) of an image Blob using Rec. 709 weights.
+ */
+export async function measureLuminance(blob: Blob): Promise<number> {
+  const bitmap = await decodeBitmap(blob)
+  try {
+    const sampleSize = 64
+    const dims = fitDimensions(bitmap.width, bitmap.height, sampleSize)
+    const canvas = document.createElement('canvas')
+    canvas.width = dims.width
+    canvas.height = dims.height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return 0.35
+
+    ctx.drawImage(bitmap, 0, 0, dims.width, dims.height)
+    const { data } = ctx.getImageData(0, 0, dims.width, dims.height)
+    let sum = 0
+    const pixels = data.length / 4
+    if (pixels === 0) return 0.35
+
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i] / 255
+      const g = data[i + 1] / 255
+      const b = data[i + 2] / 255
+      sum += 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    return Math.min(1, Math.max(0, sum / pixels))
+  } finally {
+    bitmap.close()
+  }
+}
+
+export function suggestOverlayFromLuminance(luminance: number): number {
+  // Brighter images need a stronger dark scrim so ivory/gold text stays legible
+  const raw = 0.28 + luminance * 0.55
+  return Math.round(Math.min(0.85, Math.max(0.25, raw)) * 20) / 20
+}
+
+export async function processCoverFile(file: File): Promise<ProcessedAsset> {
+  validateImageInput(file)
+  const bitmap = await decodeBitmap(file)
+  try {
+    const dims = fitDimensions(bitmap.width, bitmap.height, COVER_MAX_EDGE)
+    const encoded = await encodeCanvas(
+      bitmap,
+      dims.width,
+      dims.height,
+      COVER_QUALITY,
+    )
+    const luminance = await measureLuminance(encoded.blob)
+    return {
+      blob: encoded.blob,
+      width: dims.width,
+      height: dims.height,
+      originalBytes: file.size,
+      bytes: encoded.blob.size,
+      mimeType: encoded.mimeType,
+      luminance,
+      suggestedOverlay: suggestOverlayFromLuminance(luminance),
+      summaryLabel: `${formatBytes(file.size)} -> ${formatBytes(encoded.blob.size)}`,
+    }
+  } finally {
+    bitmap.close()
+  }
+}
+
+export async function processPosterFile(file: File): Promise<ProcessedAsset> {
+  validateImageInput(file)
+  const bitmap = await decodeBitmap(file)
+  try {
+    const edgeSteps = [POSTER_MAX_EDGE, 2048, 1792, 1536, 1280]
+    let chosen: {
+      blob: Blob
+      mimeType: 'image/webp' | 'image/jpeg'
+      width: number
+      height: number
+    } | null = null
+
+    for (const edge of edgeSteps) {
+      const dims = fitDimensions(bitmap.width, bitmap.height, edge)
+      // Never recompress below POSTER_QUALITY (0.9); only reduce dimensions if >= 3 MB
+      const encoded = await encodeCanvas(
+        bitmap,
+        dims.width,
+        dims.height,
+        POSTER_QUALITY,
+      )
+      chosen = { ...encoded, width: dims.width, height: dims.height }
+      if (encoded.blob.size < POSTER_MAX_BYTES) {
+        break
+      }
+      if (dims.width === bitmap.width && dims.height === bitmap.height) {
+        // Image is already smaller than this edge step
+        continue
+      }
+    }
+
+    if (!chosen || chosen.blob.size >= POSTER_MAX_BYTES) {
+      throw new Error(
+        'Poster image exceeds 3 MB at quality 0.9. Try a slightly simpler image.',
+      )
+    }
+
+    const luminance = await measureLuminance(chosen.blob)
+    return {
+      blob: chosen.blob,
+      width: chosen.width,
+      height: chosen.height,
+      originalBytes: file.size,
+      bytes: chosen.blob.size,
+      mimeType: chosen.mimeType,
+      luminance,
+      suggestedOverlay: suggestOverlayFromLuminance(luminance),
+      summaryLabel: `${formatBytes(file.size)} -> ${formatBytes(chosen.blob.size)}`,
     }
   } finally {
     bitmap.close()

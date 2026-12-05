@@ -2,6 +2,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { RotateCw, X } from 'lucide-react'
 import { useState } from 'react'
 import { useTripSettings, type AccentToken, type Guest, type RsvpStatus } from '../data'
+import { useText } from '../lib/texts'
 
 interface CrewSheetProps {
   open: boolean
@@ -29,7 +30,13 @@ const RSVP_CHIP_CLASS: Record<RsvpStatus, string> = {
   pending: 'border-gold/45 bg-gold/12 text-gold',
 }
 
-function CrewFlipCard({ guest }: { guest: Guest }) {
+function CrewFlipCard({
+  guest,
+  flipHint,
+}: {
+  guest: Guest
+  flipHint: string
+}) {
   const prefersReducedMotion = useReducedMotion()
   const [flipped, setFlipped] = useState(false)
 
@@ -87,7 +94,7 @@ function CrewFlipCard({ guest }: { guest: Guest }) {
 
           <p className="inline-flex items-center gap-1 text-[10.5px] text-gold/85">
             <RotateCw size={10} />
-            <span>Tap for tagline</span>
+            <span>{flipHint}</span>
           </p>
         </div>
 
@@ -131,6 +138,9 @@ function CrewFlipCard({ guest }: { guest: Guest }) {
 export function CrewSheet({ open, guests, onClose }: CrewSheetProps) {
   const prefersReducedMotion = useReducedMotion()
   const settings = useTripSettings()
+  const eyebrow = useText('crew.eyebrow')
+  const title = useText('crew.title')
+  const flipHint = useText('crew.flipHint')
 
   return (
     <AnimatePresence>
@@ -148,9 +158,9 @@ export function CrewSheet({ open, guests, onClose }: CrewSheetProps) {
           <div className="mx-auto w-full max-w-[390px] px-4 pt-[max(18px,env(safe-area-inset-top))] pb-[max(32px,env(safe-area-inset-bottom))]">
             <header className="mb-5 flex items-start justify-between gap-3">
               <div>
-                <p className="caps-label text-gold/90">Invite Only</p>
+                <p className="caps-label text-gold/90">{eyebrow}</p>
                 <h2 className="mt-1 font-display text-3xl font-semibold text-ivory">
-                  Meet the crew
+                  {title}
                 </h2>
                 <p className="mt-1 text-xs text-muted">
                   {guests.length || settings.crewCount} legends for {settings.groom} · tap any
@@ -170,7 +180,7 @@ export function CrewSheet({ open, guests, onClose }: CrewSheetProps) {
 
             <div className="grid grid-cols-2 gap-3">
               {guests.map((guest) => (
-                <CrewFlipCard key={guest.id} guest={guest} />
+                <CrewFlipCard key={guest.id} guest={guest} flipHint={flipHint} />
               ))}
             </div>
           </div>

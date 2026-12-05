@@ -1,6 +1,8 @@
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { memo, useEffect, useState } from 'react'
-import { useTripSettings, type TripStaticData } from '../data'
+import { useAppearance, useTripSettings, type TripStaticData } from '../data'
+import { resolveCoverUrl } from '../lib/siteConfig'
+import { useText } from '../lib/texts'
 
 type CountdownPhase =
   | 'before'
@@ -160,7 +162,15 @@ const PHASE_HEADER: Record<
 
 export function CountdownTile() {
   const settings = useTripSettings()
+  const appearance = useAppearance()
   const [nowMs, setNowMs] = useState<number>(() => Date.now())
+
+  const beforeEyebrow = useText('countdown.beforeEyebrow')
+  const onRoadTitle = useText('countdown.onRoadTitle')
+  const onRoadSub = useText('countdown.onRoadSub')
+  const atVillaSub = useText('countdown.atVillaSub')
+  const afterTitle = useText('countdown.afterTitle')
+  const afterSub = useText('countdown.afterSub')
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -172,11 +182,37 @@ export function CountdownTile() {
   const snap = computeSnapshot(nowMs, settings)
 
   const meta = PHASE_HEADER[snap.phase]
+  const eyebrowText =
+    snap.phase === 'before' ? beforeEyebrow : meta.eyebrow
+
+  const cover = appearance.covers.countdown[0]
+  const coverUrl = cover ? resolveCoverUrl(cover.path) : null
 
   return (
-    <div className="glass-card col-span-2 p-5">
-      <div className="mb-3.5 flex items-center justify-between gap-2">
-        <span className="caps-label text-gold/90">{meta.eyebrow}</span>
+    <div className="glass-card relative col-span-2 overflow-hidden p-5">
+      {coverUrl && cover && (
+        <>
+          <img
+            src={coverUrl}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+            style={{
+              objectPosition: `${cover.focalX}% ${cover.focalY}%`,
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background: `linear-gradient(180deg, rgba(11,16,38,${Math.min(0.92, cover.overlay * 0.95)}) 0%, rgba(11,16,38,${Math.min(0.96, cover.overlay + 0.25)}) 100%)`,
+            }}
+          />
+        </>
+      )}
+
+      <div className="relative z-10 mb-3.5 flex items-center justify-between gap-2">
+        <span className="caps-label text-gold/90">{eyebrowText}</span>
         <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-muted">
           <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
           {meta.badge}
@@ -184,7 +220,7 @@ export function CountdownTile() {
       </div>
 
       {snap.phase === 'before' && (
-        <div className="flex gap-2.5">
+        <div className="relative z-10 flex gap-2.5">
           <FlipDigit value={snap.days} label="Days" />
           <FlipDigit value={snap.hours} label="Hours" />
           <FlipDigit value={snap.minutes} label="Min" />
@@ -193,29 +229,27 @@ export function CountdownTile() {
       )}
 
       {snap.phase === 'on_the_road' && (
-        <div className="rounded-2xl border border-cyan/35 bg-cyan/10 px-4 py-4 text-center">
+        <div className="relative z-10 rounded-2xl border border-cyan/35 bg-cyan/10 px-4 py-4 text-center">
           <p className="font-display text-2xl font-semibold text-ivory">
-            On the road to Bhimtal
+            {onRoadTitle}
           </p>
-          <p className="mt-1 text-xs text-muted">
-            Lunch stop & Haldwani supplies ahead — estimated check-in ~18:00.
-          </p>
+          <p className="mt-1 text-xs text-muted">{onRoadSub}</p>
         </div>
       )}
 
       {snap.phase === 'at_the_villa' && (
-        <div className="rounded-2xl border border-magenta/35 bg-magenta/10 px-4 py-4 text-center">
+        <div className="relative z-10 rounded-2xl border border-magenta/35 bg-magenta/10 px-4 py-4 text-center">
           <p className="font-display text-2xl font-semibold text-ivory">
             Day {snap.currentDay} of 3 - happening now
           </p>
           <p className="mt-1 text-xs text-muted">
-            Live at {settings.villaName}. Check Next Up below.
+            Live at {settings.villaName}. {atVillaSub}
           </p>
         </div>
       )}
 
       {snap.phase === 'heading_home' && (
-        <div className="rounded-2xl border border-teal/35 bg-teal/10 px-4 py-4 text-center">
+        <div className="relative z-10 rounded-2xl border border-teal/35 bg-teal/10 px-4 py-4 text-center">
           <p className="font-display text-2xl font-semibold text-ivory">
             Heading home
           </p>
@@ -226,13 +260,11 @@ export function CountdownTile() {
       )}
 
       {snap.phase === 'after' && (
-        <div className="rounded-2xl border border-gold/35 bg-gold/10 px-4 py-4 text-center">
+        <div className="relative z-10 rounded-2xl border border-gold/35 bg-gold/10 px-4 py-4 text-center">
           <p className="font-display text-2xl font-semibold italic text-ivory">
-            Memories
+            {afterTitle}
           </p>
-          <p className="mt-1 text-xs text-muted">
-            Three days in Bhimtal — forever in the vault.
-          </p>
+          <p className="mt-1 text-xs text-muted">{afterSub}</p>
         </div>
       )}
     </div>

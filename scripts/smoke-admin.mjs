@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { randomUUID } from 'node:crypto'
 
 const supabaseUrl = process.env.VITE_SUPABASE_URL
 const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY
@@ -33,14 +34,30 @@ function fail(name, detail = '') {
   console.error(`FAIL  ${name}${detail ? ` — ${detail}` : ''}`)
 }
 
+function createTinyJpegBuffer() {
+  return Buffer.from([
+    0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01,
+    0x01, 0x01, 0x00, 0x48, 0x00, 0x48, 0x00, 0x00, 0xff, 0xdb, 0x00, 0x43,
+    0x00, ...new Array(64).fill(0x01), 0xff, 0xc0, 0x00, 0x0b, 0x08, 0x00,
+    0x01, 0x00, 0x01, 0x01, 0x01, 0x11, 0x00, 0xff, 0xc4, 0x00, 0x14, 0x00,
+    0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xc4, 0x00, 0x14, 0x10, 0x01, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f,
+    0x00, 0x3f, 0xff, 0xd9,
+  ])
+}
+
 async function main() {
   const adminClient = makeClient()
   const anonClient = makeClient()
   let testChargeId = null
   let testPollId = null
   let testScheduleId = null
+  let testCoverPath = null
   let originalTripSetting = null
   let hadTripSetting = false
+  const originalExtraSettings = new Map()
   let targetGuestId = null
 
   try {
@@ -312,6 +329,100 @@ async function main() {
       }
     }
 
+    // 5e. Upsert and restore 'appearance', 'texts', and 'layout' in site_settings
+    const smokeSiteKeys = [
+      { key: 'appearance', testValue: { poster: { mode: 'generated', path: '', focalX: 50, focalY: 50, overlay: 0.5 }, covers: { stay: [], countdown: [], planDay1: [], planDay2: [], planDay3: [] }, _smoke: true } },
+      { key: 'texts', testValue: { 'home.tagline': 'Smoke Test Tagline' } },
+      { key: 'layout', testValue: { homeTiles: [{ id: 'hero', visible: true }], _smoke: true } },
+    ]
+
+    for (const { key, testValue } of smokeSiteKeys) {
+      const { data: existingRow, error: readErr } = await adminClient
+        .from('site_settings')
+        .select('key, value')
+        .eq('key', key)
+        .maybeSingle()
+
+      if (readErr) {
+        fail(`admin.site_settings.${key}.read`, readErr.message)
+        continue
+      }
+      originalExtraSettings.set(key, {
+        existed: Boolean(existingRow),
+        value: existingRow?.value ?? null,
+      })
+
+      const { error: upErr } = await adminClient.from('site_settings').upsert(
+        {
+          key,
+          value: testValue,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'key' },
+      )
+      if (upErr) {
+        fail(`admin.site_settings.${key}.upsert`, upErr.message)
+        continue
+      }
+
+      if (existingRow) {
+        const { error: restErr } = await adminClient
+          .from('site_settings')
+          .upsert(
+            {
+              key,
+              value: existingRow.value,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'key' },
+          )
+        if (restErr) {
+          fail(`admin.site_settings.${key}.restore`, restErr.message)
+        } else {
+          originalExtraSettings.delete(key)
+          pass(`admin.site_settings.${key}.upsert + restore`, 'restored')
+        }
+      } else {
+        const { error: delErr } = await adminClient
+          .from('site_settings')
+          .delete()
+          .eq('key', key)
+        if (delErr) {
+          fail(`admin.site_settings.${key}.cleanup`, delErr.message)
+        } else {
+          originalExtraSettings.delete(key)
+          pass(`admin.site_settings.${key}.upsert + restore`, 'cleaned up')
+        }
+      }
+    }
+
+    // 5f. Upload and delete a tiny test image in bucket 'covers'
+    const coverPath = `site/smoke/${randomUUID()}.jpg`
+    const coverBytes = createTinyJpegBuffer()
+    const { error: coverUploadErr } = await adminClient.storage
+      .from('covers')
+      .upload(coverPath, coverBytes, {
+        contentType: 'image/jpeg',
+        cacheControl: '31536000',
+        upsert: false,
+      })
+    if (coverUploadErr) {
+      fail('admin.covers.upload', coverUploadErr.message)
+    } else {
+      testCoverPath = coverPath
+      pass('admin.covers.upload', coverPath)
+
+      const { error: coverRemoveErr } = await adminClient.storage
+        .from('covers')
+        .remove([coverPath])
+      if (coverRemoveErr) {
+        fail('admin.covers.delete', coverRemoveErr.message)
+      } else {
+        testCoverPath = null
+        pass('admin.covers.delete', 'removed test cover object')
+      }
+    }
+
     // 6. Confirm anonymous session CANNOT act as admin
     const { data: anonData, error: anonErr } =
       await anonClient.auth.signInAnonymously()
@@ -435,6 +546,40 @@ async function main() {
         'Anonymous session unexpectedly inserted a schedule item',
       )
     }
+
+    for (const key of ['appearance', 'texts', 'layout']) {
+      const { error: anonKeyErr } = await anonClient
+        .from('site_settings')
+        .upsert(
+          { key, value: { bad: true } },
+          { onConflict: 'key' },
+        )
+      if (anonKeyErr) {
+        pass(`anon.site_settings.${key} (blocked)`, anonKeyErr.message)
+      } else {
+        fail(
+          `anon.site_settings.${key} (blocked)`,
+          `Anonymous session unexpectedly wrote ${key}`,
+        )
+      }
+    }
+
+    const anonCoverPath = `site/smoke/${randomUUID()}-anon.jpg`
+    const { error: anonCoverErr } = await anonClient.storage
+      .from('covers')
+      .upload(anonCoverPath, coverBytes, {
+        contentType: 'image/jpeg',
+        upsert: false,
+      })
+    if (anonCoverErr) {
+      pass('anon.covers.upload (blocked)', anonCoverErr.message)
+    } else {
+      await adminClient.storage.from('covers').remove([anonCoverPath])
+      fail(
+        'anon.covers.upload (blocked)',
+        'Anonymous session unexpectedly uploaded to covers',
+      )
+    }
   } finally {
     if (testChargeId) {
       await adminClient.from('charges').delete().eq('id', testChargeId)
@@ -444,6 +589,23 @@ async function main() {
     }
     if (testScheduleId) {
       await adminClient.from('schedule_items').delete().eq('id', testScheduleId)
+    }
+    if (testCoverPath) {
+      await adminClient.storage.from('covers').remove([testCoverPath])
+    }
+    for (const [key, info] of originalExtraSettings.entries()) {
+      if (info.existed) {
+        await adminClient.from('site_settings').upsert(
+          {
+            key,
+            value: info.value,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'key' },
+        )
+      } else {
+        await adminClient.from('site_settings').delete().eq('key', key)
+      }
     }
     if (hadTripSetting && originalTripSetting !== null) {
       await adminClient.from('site_settings').upsert(

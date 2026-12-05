@@ -7,6 +7,7 @@ import {
 import { ChevronLeft, ChevronRight, Clock3, MapPin } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { ScheduleItem } from '../data'
+import { useText } from '../lib/texts'
 
 interface NextUpTileProps {
   items: ScheduleItem[]
@@ -48,6 +49,8 @@ export function NextUpTile({ items }: NextUpTileProps) {
   const prefersReducedMotion = useReducedMotion()
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [index, setIndex] = useState(0)
+  const eyebrow = useText('home.nextUp.eyebrow')
+  const swipeHint = useText('home.nextUp.swipeHint')
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -95,7 +98,7 @@ export function NextUpTile({ items }: NextUpTileProps) {
     <div className="glass-card col-span-2 overflow-hidden p-5">
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="caps-label text-gold/90">Next up</span>
+          <span className="caps-label text-gold/90">{eyebrow}</span>
           <span className="tabular-lining inline-flex items-center gap-1 rounded-full border border-cyan/40 bg-cyan/12 px-2.5 py-0.5 text-[11px] font-medium text-cyan">
             <Clock3 size={11} />
             {chipLabel}
@@ -186,7 +189,7 @@ export function NextUpTile({ items }: NextUpTileProps) {
           ))}
         </div>
         <span className="text-[10.5px] text-muted">
-          Swipe for next {Math.max(0, upcomingThree.length - 1)}
+          {swipeHint} {Math.max(0, upcomingThree.length - 1)}
         </span>
       </div>
     </div>

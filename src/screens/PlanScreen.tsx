@@ -30,6 +30,7 @@ import {
 import {
   formatShortDate,
   tripRepo,
+  useAppearance,
   useNeonNight,
   useSession,
   useToast,
@@ -39,6 +40,8 @@ import {
   type ScheduleItem,
 } from '../data'
 import { notifyRepoError } from '../lib/errors'
+import { resolveCoverUrl } from '../lib/siteConfig'
+import { useText } from '../lib/texts'
 import { usePollingRefresh } from '../lib/usePollingRefresh'
 
 type PlanTab = 'schedule' | 'polls'
@@ -131,7 +134,17 @@ export function PlanScreen() {
   const { isLoggedIn, activeGuestId, openLoginSheet } = useSession()
   const { showToast } = useToast()
   const settings = useTripSettings()
+  const appearance = useAppearance()
   const { isNeonNight, toggleNeonNight } = useNeonNight()
+
+  const planEyebrow = useText('plan.eyebrow')
+  const planTitle = useText('plan.title')
+  const planSubtitle = useText('plan.subtitle')
+  const neonToggleLabel = useText('plan.neonToggle')
+  const pollsEyebrow = useText('plan.polls.eyebrow')
+  const pollsClosedLabel = useText('plan.polls.closed')
+  const pollsOpenLoggedInLabel = useText('plan.polls.openLoggedIn')
+  const pollsOpenLoggedOutLabel = useText('plan.polls.openLoggedOut')
 
   const [tab, setTab] = useState<PlanTab>('schedule')
   const [selectedDay, setSelectedDay] = useState<TripDay>(1)
@@ -203,6 +216,15 @@ export function PlanScreen() {
     [schedule, selectedDay],
   )
 
+  const dayCover =
+    selectedDay === 1
+      ? appearance.covers.planDay1[0]
+      : selectedDay === 2
+        ? appearance.covers.planDay2[0]
+        : appearance.covers.planDay3[0]
+  const dayCoverUrl = dayCover ? resolveCoverUrl(dayCover.path) : null
+  const activeDayChip = dayChips.find((d) => d.day === selectedDay)
+
   const selectDay = (nextDay: TripDay) => {
     if (nextDay === selectedDay) return
     setDayDirection(nextDay > selectedDay ? 1 : -1)
@@ -258,13 +280,11 @@ export function PlanScreen() {
     <div className="mx-auto w-full max-w-[390px] px-4 pt-4 pb-32">
       <header className="mb-4 flex items-start justify-between gap-2">
         <div>
-          <p className="caps-label text-gold/90">Weekend Itinerary</p>
+          <p className="caps-label text-gold/90">{planEyebrow}</p>
           <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight text-ivory">
-            The Plan
+            {planTitle}
           </h1>
-          <p className="mt-1 text-xs text-muted">
-            Three days in {settings.place} · swipe days or vote below.
-          </p>
+          <p className="mt-1 text-xs text-muted">{planSubtitle}</p>
         </div>
 
         <button
@@ -281,7 +301,7 @@ export function PlanScreen() {
             size={12}
             className={isNeonNight ? 'text-magenta' : 'text-cyan'}
           />
-          <span>Neon Night</span>
+          <span>{neonToggleLabel}</span>
         </button>
       </header>
 
@@ -358,6 +378,32 @@ export function PlanScreen() {
               )
             })}
           </div>
+
+          {/* Day cover banner if configured */}
+          {dayCoverUrl && dayCover && (
+            <div className="relative mb-5 h-32 w-full overflow-hidden rounded-[22px] border border-gold/35 bg-bg2">
+              <img
+                src={dayCoverUrl}
+                alt={`Day ${selectedDay} cover`}
+                className="h-full w-full object-cover"
+                style={{
+                  objectPosition: `${dayCover.focalX}% ${dayCover.focalY}%`,
+                }}
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background: `linear-gradient(180deg, rgba(11,16,38,${dayCover.overlay * 0.4}) 0%, rgba(11,16,38,${Math.min(0.92, dayCover.overlay + 0.18)}) 100%)`,
+                }}
+              />
+              <div className="absolute inset-x-0 bottom-0 p-3.5">
+                <p className="caps-label text-[10px] text-gold/95">
+                  Day {selectedDay} · {activeDayChip?.dateLabel}
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* Horizontal swipe container for timeline */}
           <AnimatePresence mode="wait" initial={false}>
@@ -545,7 +591,7 @@ export function PlanScreen() {
                 className="glass-card p-5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="caps-label text-gold/90">Crew Poll</span>
+                  <span className="caps-label text-gold/90">{pollsEyebrow}</span>
                   <span className="tabular-lining inline-flex items-center gap-1 text-[11px] text-muted">
                     <Clock3 size={12} className="text-cyan" />
                     {timerLabel}
@@ -623,10 +669,10 @@ export function PlanScreen() {
                 <p className="tabular-lining mt-3 text-[11px] text-muted">
                   {totalVotes} total {totalVotes === 1 ? 'vote' : 'votes'} ·{' '}
                   {closed
-                    ? 'Voting closed'
+                    ? pollsClosedLabel
                     : isLoggedIn
-                      ? 'Tap any option to change your vote'
-                      : 'Tap any option to sign in & vote'}
+                      ? pollsOpenLoggedInLabel
+                      : pollsOpenLoggedOutLabel}
                 </p>
               </motion.article>
             )

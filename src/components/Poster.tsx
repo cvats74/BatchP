@@ -6,12 +6,21 @@ import {
 } from 'framer-motion'
 import { ChevronUp } from 'lucide-react'
 import { useId, useMemo, useRef } from 'react'
-import { formatPosterDates, useTripSettings } from '../data'
+import {
+  formatPosterDates,
+  useAppearance,
+  useTripSettings,
+  type PosterAppearance,
+  type PosterMode,
+} from '../data'
 import { usePerfBudget } from '../lib/perf'
+import { resolveCoverUrl } from '../lib/siteConfig'
+import { useText } from '../lib/texts'
 
 interface PosterProps {
   variant: 'intro' | 'hero'
   onEnter?: () => void
+  overridePoster?: PosterAppearance
 }
 
 /** Deterministic PRNG (Mulberry32) for seeded star field & mountain ridges */
@@ -99,16 +108,27 @@ const SPRING_TRANSITION = {
   damping: 28,
 }
 
-export function Poster({ variant, onEnter }: PosterProps) {
+export function Poster({ variant, onEnter, overridePoster }: PosterProps) {
   const uid = useId().replace(/:/g, '')
   const { isConstrained } = usePerfBudget()
   const settings = useTripSettings()
+  const appearance = useAppearance()
   const containerRef = useRef<HTMLDivElement>(null)
+
+  const posterSubtitle = useText('poster.subtitle')
+  const inviteLabel = useText('poster.inviteLabel')
+  const swipePrompt = useText('poster.swipePrompt')
+
+  const activePoster = overridePoster ?? appearance.poster
+  const posterImageUrl = resolveCoverUrl(activePoster.path)
+  const effectiveMode: PosterMode = posterImageUrl
+    ? activePoster.mode
+    : 'generated'
 
   const dateLabel = formatPosterDates(settings.departIso, settings.homeIso)
   const placeShort = settings.place.split(',')[0].trim()
   const eyebrowText = `${settings.villaName.toUpperCase()} - ${placeShort.toUpperCase()}`
-  const footerText = `INVITE ONLY · ${settings.crewCount} LEGENDS`
+  const footerText = `${inviteLabel.toUpperCase()} · ${settings.crewCount} LEGENDS`
 
   const { scrollYProgress } = useScroll({
     target: containerRef,
@@ -195,35 +215,38 @@ export function Poster({ variant, onEnter }: PosterProps) {
           'linear-gradient(180deg, #0B1026 0%, #121A3D 52%, #191B47 100%)',
       }}
     >
-      {/* Slow aurora gradient shift (transform + opacity only) */}
-      <div
-        aria-hidden="true"
-        className="aurora-layer pointer-events-none absolute -inset-12"
-        style={{
-          background:
-            'radial-gradient(ellipse at 28% 22%, rgba(34,211,238,0.12) 0%, transparent 52%), radial-gradient(ellipse at 74% 34%, rgba(255,46,147,0.11) 0%, transparent 50%)',
-        }}
-      />
+      {/* Background artwork or uploaded poster image */}
+      {effectiveMode === 'generated' ? (
+        <>
+          {/* Slow aurora gradient shift (transform + opacity only) */}
+          <div
+            aria-hidden="true"
+            className="aurora-layer pointer-events-none absolute -inset-12"
+            style={{
+              background:
+                'radial-gradient(ellipse at 28% 22%, rgba(34,211,238,0.12) 0%, transparent 52%), radial-gradient(ellipse at 74% 34%, rgba(255,46,147,0.11) 0%, transparent 50%)',
+            }}
+          />
 
-      {/* Rare shooting star (max one per 14s, transform + opacity only) */}
-      {!isConstrained && (
-        <div
-          aria-hidden="true"
-          className="shooting-star-streak pointer-events-none absolute top-[18%] right-[14%] h-[1.5px] w-14 -rotate-[26deg] rounded-full"
-          style={{
-            background:
-              'linear-gradient(90deg, rgba(244,241,234,0.95) 0%, rgba(34,211,238,0.6) 45%, transparent 100%)',
-          }}
-        />
-      )}
+          {/* Rare shooting star (max one per 14s, transform + opacity only) */}
+          {!isConstrained && (
+            <div
+              aria-hidden="true"
+              className="shooting-star-streak pointer-events-none absolute top-[18%] right-[14%] h-[1.5px] w-14 -rotate-[26deg] rounded-full"
+              style={{
+                background:
+                  'linear-gradient(90deg, rgba(244,241,234,0.95) 0%, rgba(34,211,238,0.6) 45%, transparent 100%)',
+              }}
+            />
+          )}
 
-      {/* Pure SVG atmospheric sky, crescent moon, stars & 4 layered mountain ridges */}
-      <svg
-        viewBox={isIntro ? '0 0 390 844' : '0 85 390 660'}
-        preserveAspectRatio="xMidYMid slice"
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full"
-      >
+          {/* Pure SVG atmospheric sky, crescent moon, stars & 4 layered mountain ridges */}
+          <svg
+            viewBox={isIntro ? '0 0 390 844' : '0 85 390 660'}
+            preserveAspectRatio="xMidYMid slice"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full"
+          >
         <defs>
           <linearGradient id={`${uid}-sky`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#080C1F" stopOpacity="0.82" />
@@ -436,158 +459,204 @@ export function Poster({ variant, onEnter }: PosterProps) {
             'radial-gradient(circle at 50% 38%, rgba(255,46,147,0.06) 0%, rgba(11,16,38,0.12) 48%, rgba(4,7,18,0.72) 100%)',
         }}
       />
-
-      {/* 1px gold hairline frame inset 16px with corner ticks */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-4 border border-gold/35"
-      >
-        <span className="absolute -top-px -left-px h-3 w-3 border-t border-l border-gold/80" />
-        <span className="absolute -top-px -right-px h-3 w-3 border-t border-r border-gold/80" />
-        <span className="absolute -bottom-px -left-px h-3 w-3 border-b border-l border-gold/80" />
-        <span className="absolute -right-px -bottom-px h-3 w-3 border-r border-b border-gold/80" />
-      </div>
-
-      {/* Poster Content */}
-      <div
-        className={
-          isIntro
-            ? 'relative z-10 mx-auto flex h-full w-full max-w-[390px] flex-col items-center justify-between px-8 pt-[max(44px,env(safe-area-inset-top))] pb-[max(38px,env(safe-area-inset-bottom))] text-center'
-            : 'relative z-10 flex h-full w-full flex-col items-center justify-between px-7 py-7 text-center'
-        }
-      >
-        <p
-          aria-label={eyebrowText}
-          className="caps-label pt-2 text-[10.5px] tracking-[0.22em] text-ivory/90"
-        >
-          {eyebrowChars.map((ch, idx) => (
-            <motion.span
-              key={`${ch}-${idx}`}
-              initial={
-                isIntro && !isConstrained ? { opacity: 0, y: 4 } : false
-              }
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: 0.35,
-                delay: isIntro && !isConstrained ? 0.04 + idx * 0.014 : 0,
-              }}
-              className="inline-block"
-            >
-              {ch === ' ' ? '\u00A0' : ch}
-            </motion.span>
-          ))}
-        </p>
-
-        {/* Centerpiece Typography */}
-        <div className="my-auto flex flex-col items-center">
-          <div className="relative overflow-hidden px-3">
-            <motion.h1
-              initial={
-                isIntro && !isConstrained ? { opacity: 0, y: 12 } : false
-              }
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: 0.5,
-                delay: isIntro && !isConstrained ? 0.18 : 0,
-              }}
-              className="font-display font-semibold italic leading-[1.06] tracking-tight"
-              style={{
-                fontSize: isIntro ? 'clamp(2.6rem, 11vw, 3.35rem)' : '2.15rem',
-                background:
-                  'linear-gradient(180deg, #FFF5DB 0%, #E7C873 55%, #BC8E2C 100%)',
-                WebkitBackgroundClip: 'text',
-                WebkitTextFillColor: 'transparent',
-                filter: 'drop-shadow(0 6px 20px rgba(0, 0, 0, 0.45))',
-              }}
-            >
-              {settings.groom}
-            </motion.h1>
-
-            {/* Gold-foil shimmer every ~8s (transform + opacity only) */}
-            {!isConstrained && (
-              <span
-                aria-hidden="true"
-                className="gold-shimmer-bar pointer-events-none absolute inset-y-0 left-0 w-10"
-                style={{
-                  background:
-                    'linear-gradient(90deg, transparent 0%, rgba(255,248,225,0.42) 50%, transparent 100%)',
-                }}
-              />
-            )}
-          </div>
-
-          <div className="relative overflow-hidden px-2">
-            <motion.p
-              initial={isIntro && !isConstrained ? { opacity: 0 } : false}
-              animate={{ opacity: 1 }}
-              transition={{
-                duration: 0.45,
-                delay: isIntro && !isConstrained ? 0.32 : 0,
-              }}
-              className={`${
-                isIntro
-                  ? 'neon-sign mt-4 text-xs'
-                  : 'neon-sign-static mt-2.5 text-[10.5px]'
-              } font-sans font-medium tracking-[0.3em] uppercase`}
-            >
-              BACHELOR WEEKEND
-            </motion.p>
-
-            {/* Slow light sweep across neon sign (transform + opacity only) */}
-            {!isConstrained && (
-              <span
-                aria-hidden="true"
-                className="neon-sweep-bar pointer-events-none absolute inset-y-0 left-0 w-12"
-                style={{
-                  background:
-                    'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.28) 50%, transparent 100%)',
-                }}
-              />
-            )}
-          </div>
-
-          <motion.p
-            initial={isIntro && !isConstrained ? { opacity: 0, y: 10 } : false}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{
-              duration: 0.45,
-              delay: isIntro && !isConstrained ? 0.42 : 0,
+        </>
+      ) : (
+        <>
+          <img
+            src={posterImageUrl!}
+            alt={settings.title}
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+            style={{
+              objectPosition: `${activePoster.focalX}% ${activePoster.focalY}%`,
             }}
-            className={`tabular-lining font-display font-medium tracking-[0.06em] text-ivory ${
-              isIntro ? 'mt-7 text-3xl' : 'mt-4 text-xl'
-            }`}
-          >
-            {dateLabel}
-          </motion.p>
-        </div>
-
-        {/* Footer */}
-        <div className="flex flex-col items-center gap-3 pb-1">
-          <p className="caps-label text-[10px] tracking-[0.2em] text-gold/95">
-            {footerText}
-          </p>
-
-          {isIntro && (
-            <motion.button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation()
-                onEnter?.()
+          />
+          {effectiveMode === 'photo' && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background: `linear-gradient(180deg, rgba(8,12,31,${Math.min(0.95, activePoster.overlay * 0.9)}) 0%, rgba(11,16,38,${activePoster.overlay * 0.55}) 46%, rgba(6,9,23,${Math.min(0.96, activePoster.overlay * 1.05)}) 100%)`,
               }}
-              animate={isConstrained ? undefined : { y: [0, -4, 0] }}
-              transition={
-                isConstrained
-                  ? undefined
-                  : { duration: 2.1, repeat: Infinity, ease: 'easeInOut' }
-              }
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 py-2 text-[11px] font-medium tracking-[0.2em] text-ivory/85 uppercase transition-colors hover:text-ivory"
-            >
-              <ChevronUp size={14} className="text-cyan" />
-              <span>swipe up to enter</span>
-            </motion.button>
+            />
           )}
+        </>
+      )}
+
+      {effectiveMode !== 'full' && (
+        <>
+          {/* 1px gold hairline frame inset 16px with corner ticks */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-4 border border-gold/35"
+          >
+            <span className="absolute -top-px -left-px h-3 w-3 border-t border-l border-gold/80" />
+            <span className="absolute -top-px -right-px h-3 w-3 border-t border-r border-gold/80" />
+            <span className="absolute -bottom-px -left-px h-3 w-3 border-b border-l border-gold/80" />
+            <span className="absolute -right-px -bottom-px h-3 w-3 border-r border-b border-gold/80" />
+          </div>
+
+          {/* Poster Content */}
+          <div
+            className={
+              isIntro
+                ? 'relative z-10 mx-auto flex h-full w-full max-w-[390px] flex-col items-center justify-between px-8 pt-[max(44px,env(safe-area-inset-top))] pb-[max(38px,env(safe-area-inset-bottom))] text-center'
+                : 'relative z-10 flex h-full w-full flex-col items-center justify-between px-7 py-7 text-center'
+            }
+          >
+            <p
+              aria-label={eyebrowText}
+              className="caps-label pt-2 text-[10.5px] tracking-[0.22em] text-ivory/90"
+            >
+              {eyebrowChars.map((ch, idx) => (
+                <motion.span
+                  key={`${ch}-${idx}`}
+                  initial={
+                    isIntro && !isConstrained ? { opacity: 0, y: 4 } : false
+                  }
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: 0.35,
+                    delay: isIntro && !isConstrained ? 0.04 + idx * 0.014 : 0,
+                  }}
+                  className="inline-block"
+                >
+                  {ch === ' ' ? '\u00A0' : ch}
+                </motion.span>
+              ))}
+            </p>
+
+            {/* Centerpiece Typography */}
+            <div className="my-auto flex flex-col items-center">
+              <div className="relative overflow-hidden px-3">
+                <motion.h1
+                  initial={
+                    isIntro && !isConstrained ? { opacity: 0, y: 12 } : false
+                  }
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: 0.5,
+                    delay: isIntro && !isConstrained ? 0.18 : 0,
+                  }}
+                  className="font-display font-semibold italic leading-[1.06] tracking-tight"
+                  style={{
+                    fontSize: isIntro
+                      ? 'clamp(2.6rem, 11vw, 3.35rem)'
+                      : '2.15rem',
+                    background:
+                      'linear-gradient(180deg, #FFF5DB 0%, #E7C873 55%, #BC8E2C 100%)',
+                    WebkitBackgroundClip: 'text',
+                    WebkitTextFillColor: 'transparent',
+                    filter: 'drop-shadow(0 6px 20px rgba(0, 0, 0, 0.45))',
+                  }}
+                >
+                  {settings.groom}
+                </motion.h1>
+
+                {/* Gold-foil shimmer every ~8s (transform + opacity only) */}
+                {!isConstrained && (
+                  <span
+                    aria-hidden="true"
+                    className="gold-shimmer-bar pointer-events-none absolute inset-y-0 left-0 w-10"
+                    style={{
+                      background:
+                        'linear-gradient(90deg, transparent 0%, rgba(255,248,225,0.42) 50%, transparent 100%)',
+                    }}
+                  />
+                )}
+              </div>
+
+              <div className="relative overflow-hidden px-2">
+                <motion.p
+                  initial={isIntro && !isConstrained ? { opacity: 0 } : false}
+                  animate={{ opacity: 1 }}
+                  transition={{
+                    duration: 0.45,
+                    delay: isIntro && !isConstrained ? 0.32 : 0,
+                  }}
+                  className={`${
+                    isIntro
+                      ? 'neon-sign mt-4 text-xs'
+                      : 'neon-sign-static mt-2.5 text-[10.5px]'
+                  } font-sans font-medium tracking-[0.3em] uppercase`}
+                >
+                  {posterSubtitle}
+                </motion.p>
+
+                {/* Slow light sweep across neon sign (transform + opacity only) */}
+                {!isConstrained && (
+                  <span
+                    aria-hidden="true"
+                    className="neon-sweep-bar pointer-events-none absolute inset-y-0 left-0 w-12"
+                    style={{
+                      background:
+                        'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.28) 50%, transparent 100%)',
+                    }}
+                  />
+                )}
+              </div>
+
+              <motion.p
+                initial={
+                  isIntro && !isConstrained ? { opacity: 0, y: 10 } : false
+                }
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  duration: 0.45,
+                  delay: isIntro && !isConstrained ? 0.42 : 0,
+                }}
+                className={`tabular-lining font-display font-medium tracking-[0.06em] text-ivory ${
+                  isIntro ? 'mt-7 text-3xl' : 'mt-4 text-xl'
+                }`}
+              >
+                {dateLabel}
+              </motion.p>
+            </div>
+
+            {/* Footer */}
+            <div className="flex flex-col items-center gap-3 pb-1">
+              <p className="caps-label text-[10px] tracking-[0.2em] text-gold/95">
+                {footerText}
+              </p>
+
+              {isIntro && (
+                <motion.button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onEnter?.()
+                  }}
+                  animate={isConstrained ? undefined : { y: [0, -4, 0] }}
+                  transition={
+                    isConstrained
+                      ? undefined
+                      : { duration: 2.1, repeat: Infinity, ease: 'easeInOut' }
+                  }
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 py-2 text-[11px] font-medium tracking-[0.2em] text-ivory/85 uppercase transition-colors hover:text-ivory"
+                >
+                  <ChevronUp size={14} className="text-cyan" />
+                  <span>{swipePrompt}</span>
+                </motion.button>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+
+      {effectiveMode === 'full' && isIntro && (
+        <div className="relative z-10 mt-auto flex justify-center pb-[max(24px,env(safe-area-inset-bottom))]">
+          <button
+            type="button"
+            aria-label="Enter"
+            onClick={(e) => {
+              e.stopPropagation()
+              onEnter?.()
+            }}
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-black/45 text-ivory/90"
+          >
+            <ChevronUp size={18} />
+          </button>
         </div>
-      </div>
+      )}
     </motion.section>
   )
 }

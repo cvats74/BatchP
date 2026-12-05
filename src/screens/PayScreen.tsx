@@ -12,6 +12,7 @@ import {
   type ChargeStatus,
 } from '../data'
 import { notifyRepoError } from '../lib/errors'
+import { useText } from '../lib/texts'
 
 function formatInr(amount: number): string {
   return `₹${amount.toLocaleString('en-IN')}`
@@ -122,6 +123,13 @@ export function PayScreen() {
   const settings = useTripSettings()
   const [charges, setCharges] = useState<Charge[]>([])
   const [copiedUpi, setCopiedUpi] = useState(false)
+  const payTitle = useText('pay.title')
+  const paySubtitle = useText('pay.subtitle')
+  const payTotalDue = useText('pay.totalDue')
+  const payDisclaimer = useText('pay.disclaimer')
+  const payEmptyCharges = useText('pay.emptyCharges')
+  const payLockedTitle = useText('pay.lockedTitle')
+  const payLockedSub = useText('pay.lockedSub')
 
   useEffect(() => {
     if (!isLoggedIn || !activeGuestId) {
@@ -217,7 +225,7 @@ export function PayScreen() {
             <p className="caps-label text-gold/90">
               {currentGuest ? `${currentGuest.name}'s Split` : 'Crew Split'}
             </p>
-            <p className="mt-1 text-xs text-muted">Total due</p>
+            <p className="mt-1 text-xs text-muted">{payTotalDue}</p>
             <p className="tabular-lining mt-0.5 font-display text-4xl font-semibold tracking-tight text-ivory">
               {formatInr(summary.due)}
             </p>
@@ -233,9 +241,7 @@ export function PayScreen() {
           </span>
         </div>
 
-        <p className="mt-3 text-xs text-ivory/80">
-          Pay outside the app; the organiser confirms.
-        </p>
+        <p className="mt-3 text-xs text-ivory/80">{payDisclaimer}</p>
 
         <div className="mt-4 flex items-center justify-between gap-2 rounded-2xl border border-gold/30 bg-bg/70 px-3.5 py-2">
           <div className="min-w-0">
@@ -272,7 +278,7 @@ export function PayScreen() {
       <section aria-label="Your charges" className="mt-4 space-y-3">
         {displayedCharges.length === 0 && (
           <div className="glass-card p-5 text-center text-xs text-muted">
-            No charges assigned yet.
+            {payEmptyCharges}
           </div>
         )}
         {displayedCharges.map((charge) => {
@@ -335,11 +341,9 @@ export function PayScreen() {
       <header className="mb-4">
         <p className="caps-label text-gold/90">{settings.title}</p>
         <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight text-ivory">
-          Payments
+          {payTitle}
         </h1>
-        <p className="mt-1 text-xs text-muted">
-          Villa nights, Bhimtal supplies, and road-trip splits.
-        </p>
+        <p className="mt-1 text-xs text-muted">{paySubtitle}</p>
       </header>
 
       {isLoggedIn ? (
@@ -361,11 +365,10 @@ export function PayScreen() {
 
               <p className="caps-label mt-4 text-gold/90">Your Split</p>
               <h2 className="mt-1 font-display text-2xl font-semibold text-ivory">
-                Unlock your charges
+                {payLockedTitle}
               </h2>
               <p className="mt-1.5 text-xs leading-relaxed text-muted">
-                Enter your 8-character crew code to check what&apos;s due, copy
-                the UPI ID, and mark payments.
+                {payLockedSub}
               </p>
 
               <button

@@ -25,6 +25,7 @@ import {
 import { notifyRepoError } from '../lib/errors'
 import { downloadImageAsJpeg } from '../lib/image'
 import { usePerfBudget } from '../lib/perf'
+import { useText } from '../lib/texts'
 import { usePollingRefresh } from '../lib/usePollingRefresh'
 
 const SPRING_MOTION = {
@@ -330,6 +331,10 @@ export function MomentsScreen() {
   const { showToast } = useToast()
   const settings = useTripSettings()
   const { isConstrained } = usePerfBudget()
+  const momentsTitle = useText('moments.title')
+  const momentsSubtitle = useText('moments.subtitle')
+  const momentsEmptyTitle = useText('moments.emptyTitle')
+  const momentsEmptySub = useText('moments.emptySub')
 
   const [loading, setLoading] = useState(true)
   const [photos, setPhotos] = useState<Photo[]>([])
@@ -549,11 +554,9 @@ export function MomentsScreen() {
         <div>
           <p className="caps-label text-gold/90">{settings.villaName}</p>
           <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight text-ivory">
-            Moments
+            {momentsTitle}
           </h1>
-          <p className="mt-1 text-xs text-muted">
-            Public Bhimtal wall · tap any frame or drop your own.
-          </p>
+          <p className="mt-1 text-xs text-muted">{momentsSubtitle}</p>
         </div>
 
         <AnimatePresence>
@@ -596,11 +599,9 @@ export function MomentsScreen() {
       ) : wallItems.length === 0 ? (
         <div className="glass-card p-6 text-center">
           <p className="font-display text-xl italic text-ivory">
-            No moments yet
+            {momentsEmptyTitle}
           </p>
-          <p className="mt-1 text-xs text-muted">
-            Tap the neon + button to drop the first frame from Bhimtal.
-          </p>
+          <p className="mt-1 text-xs text-muted">{momentsEmptySub}</p>
         </div>
       ) : (
         <section aria-label="Moments wall" className="space-y-3">

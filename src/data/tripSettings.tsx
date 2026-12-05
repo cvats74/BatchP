@@ -5,6 +5,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { DEFAULT_SITE_CONFIG } from '../lib/siteConfig'
 import { tripRepo } from './repoClient'
 import { useSession } from './sessionContext'
 import { TRIP_DATA, stripPrivateTripFields } from './trip'
@@ -12,18 +13,23 @@ import {
   TripSettingsContext,
   type TripSettingsContextValue,
 } from './tripSettingsContext'
-import type { TripStaticData } from './types'
+import type { SiteConfig, TripStaticData } from './types'
 
 export function TripSettingsProvider({ children }: { children: ReactNode }) {
   const { isLoggedIn, activeGuestId } = useSession()
   const [settings, setSettings] = useState<TripStaticData>(() =>
     stripPrivateTripFields(TRIP_DATA),
   )
+  const [siteConfig, setSiteConfig] = useState<SiteConfig>(DEFAULT_SITE_CONFIG)
 
   const refreshSettings = useCallback(async () => {
     try {
-      const next = await tripRepo.getTripSettings(isLoggedIn)
-      setSettings(next)
+      const [nextSettings, nextConfig] = await Promise.all([
+        tripRepo.getTripSettings(isLoggedIn),
+        tripRepo.getSiteConfig(),
+      ])
+      setSettings(nextSettings)
+      setSiteConfig(nextConfig)
     } catch {
       // Keep current/default trip settings if fetch fails
     }
@@ -31,10 +37,14 @@ export function TripSettingsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true
-    void tripRepo
-      .getTripSettings(isLoggedIn)
-      .then((next) => {
-        if (active) setSettings(next)
+    void Promise.all([
+      tripRepo.getTripSettings(isLoggedIn),
+      tripRepo.getSiteConfig(),
+    ])
+      .then(([nextSettings, nextConfig]) => {
+        if (!active) return
+        setSettings(nextSettings)
+        setSiteConfig(nextConfig)
       })
       .catch(() => {
         // Keep defaults on transient load error
@@ -51,8 +61,8 @@ export function TripSettingsProvider({ children }: { children: ReactNode }) {
   )
 
   const value = useMemo<TripSettingsContextValue>(
-    () => ({ settings: exposedSettings, refreshSettings }),
-    [exposedSettings, refreshSettings],
+    () => ({ settings: exposedSettings, siteConfig, refreshSettings }),
+    [exposedSettings, siteConfig, refreshSettings],
   )
 
   return (

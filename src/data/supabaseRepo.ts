@@ -1,5 +1,11 @@
 import { mapRpcError, RepoError } from '../lib/errors'
 import { processImageFile } from '../lib/image'
+import {
+  DEFAULT_SITE_CONFIG,
+  normalizeAppearance,
+  normalizeLayout,
+  normalizeTexts,
+} from '../lib/siteConfig'
 import { requireSupabase } from '../lib/supabase'
 import type { TripRepo, UploadPhotoInput } from './repo'
 import {
@@ -19,6 +25,7 @@ import type {
   RsvpStatus,
   ScheduleIcon,
   ScheduleItem,
+  SiteConfig,
   TripStaticData,
 } from './types'
 
@@ -347,6 +354,35 @@ class SupabaseTripRepo implements TripRepo {
     }
 
     return base
+  }
+
+  async getSiteConfig(): Promise<SiteConfig> {
+    const client = requireSupabase()
+    const { data, error } = await client
+      .from('site_settings')
+      .select('key, value')
+      .in('key', ['appearance', 'texts', 'layout'])
+
+    if (error) {
+      throw mapRpcError(error, 'Unable to load site configuration.')
+    }
+
+    const byKey = new Map<string, unknown>()
+    for (const row of (data ?? []) as Array<{ key: string; value: unknown }>) {
+      byKey.set(row.key, row.value)
+    }
+
+    return {
+      appearance: byKey.has('appearance')
+        ? normalizeAppearance(byKey.get('appearance'))
+        : DEFAULT_SITE_CONFIG.appearance,
+      texts: byKey.has('texts')
+        ? normalizeTexts(byKey.get('texts'))
+        : DEFAULT_SITE_CONFIG.texts,
+      layout: byKey.has('layout')
+        ? normalizeLayout(byKey.get('layout'))
+        : DEFAULT_SITE_CONFIG.layout,
+    }
   }
 
   async getSchedule(): Promise<ScheduleItem[]> {

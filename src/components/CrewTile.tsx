@@ -1,5 +1,6 @@
 import { ArrowUpRight } from 'lucide-react'
 import type { AccentToken, Guest } from '../data'
+import { useText } from '../lib/texts'
 
 interface CrewTileProps {
   guests: Guest[]
@@ -15,6 +16,9 @@ const ACCENT_RING: Record<AccentToken, string> = {
 }
 
 export function CrewTile({ guests, onOpenCrewSheet }: CrewTileProps) {
+  const eyebrow = useText('home.crew.eyebrow')
+  const cta = useText('home.crew.cta')
+
   return (
     <button
       type="button"
@@ -22,9 +26,9 @@ export function CrewTile({ guests, onOpenCrewSheet }: CrewTileProps) {
       className="glass-card col-span-2 w-full p-5 text-left transition-transform active:scale-[0.99]"
     >
       <div className="mb-3 flex items-center justify-between">
-        <span className="caps-label text-gold/90">The Crew</span>
+        <span className="caps-label text-gold/90">{eyebrow}</span>
         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-cyan">
-          <span>Meet the crew</span>
+          <span>{cta}</span>
           <ArrowUpRight size={13} />
         </span>
       </div>

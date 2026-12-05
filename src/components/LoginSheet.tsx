@@ -15,6 +15,7 @@ import {
 } from 'react'
 import { useSession, type Guest } from '../data'
 import { mapRpcError } from '../lib/errors'
+import { useText } from '../lib/texts'
 
 const SPRING_SHEET = {
   type: 'spring' as const,
@@ -57,6 +58,9 @@ function LoginSheetPanel() {
   const [matchedGuest, setMatchedGuest] = useState<Guest | null>(null)
   const inputRefs = useRef<Array<HTMLInputElement | null>>([])
   const timerRef = useRef<number | null>(null)
+  const loginTitle = useText('login.title')
+  const loginSubtitle = useText('login.subtitle')
+  const loginCta = useText('login.cta')
 
   const finishAndClose = useCallback(
     (guest: Guest) => {
@@ -264,12 +268,9 @@ function LoginSheetPanel() {
                   <span>Private Access</span>
                 </p>
                 <h2 className="mt-1 font-display text-2xl font-semibold text-ivory">
-                  Enter your code
+                  {loginTitle}
                 </h2>
-                <p className="mt-1 text-xs text-muted">
-                  Paste or type your 8-character crew code to RSVP, vote, and
-                  view your split.
-                </p>
+                <p className="mt-1 text-xs text-muted">{loginSubtitle}</p>
               </div>
 
               <button
@@ -334,7 +335,7 @@ function LoginSheetPanel() {
               className="mt-5 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border border-magenta/55 bg-magenta/20 px-4 text-sm font-medium text-ivory shadow-[0_0_22px_rgba(255,46,147,0.22)] transition-opacity hover:bg-magenta/28 disabled:opacity-45"
             >
               <Sparkles size={15} className="text-magenta" />
-              <span>{isChecking ? 'Checking code...' : 'Unlock pass'}</span>
+              <span>{isChecking ? 'Checking code...' : loginCta}</span>
             </button>
 
             {import.meta.env.DEV && (

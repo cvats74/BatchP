@@ -20,6 +20,7 @@ function createDevMockRepoProxy(): TripRepo {
       (await load()).updateGuestRsvp(guestId, rsvp),
     getTripSettings: async (isLoggedIn) =>
       (await load()).getTripSettings(isLoggedIn),
+    getSiteConfig: async () => (await load()).getSiteConfig(),
     getSchedule: async () => (await load()).getSchedule(),
     getOfficialImages: async () => (await load()).getOfficialImages(),
     getCharges: async (guestId) => (await load()).getCharges(guestId),

@@ -7,6 +7,7 @@ import type {
   Poll,
   RsvpStatus,
   ScheduleItem,
+  SiteConfig,
   TripStaticData,
 } from './types'
 
@@ -25,6 +26,7 @@ export interface TripRepo {
   loginWithCode(code: string): Promise<Guest | null>
   updateGuestRsvp(guestId: string, rsvp: RsvpStatus): Promise<Guest[]>
   getTripSettings(isLoggedIn?: boolean): Promise<TripStaticData>
+  getSiteConfig(): Promise<SiteConfig>
   getSchedule(): Promise<ScheduleItem[]>
   getOfficialImages(): Promise<OfficialImage[]>
   getCharges(guestId: string): Promise<Charge[]>

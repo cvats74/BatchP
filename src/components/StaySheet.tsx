@@ -13,7 +13,15 @@ import {
   X,
 } from 'lucide-react'
 import { useState } from 'react'
-import { HOW_TO_REACH_STEPS, isPlaceholder, useSession, useTripSettings } from '../data'
+import {
+  HOW_TO_REACH_STEPS,
+  isPlaceholder,
+  useAppearance,
+  useSession,
+  useTripSettings,
+} from '../data'
+import { resolveCoverUrl } from '../lib/siteConfig'
+import { useText } from '../lib/texts'
 import { CalendarSheet } from './CalendarSheet'
 
 interface StaySheetProps {
@@ -31,8 +39,17 @@ export function StaySheet({ open, onClose }: StaySheetProps) {
   const prefersReducedMotion = useReducedMotion()
   const { isLoggedIn, openLoginSheet } = useSession()
   const settings = useTripSettings()
+  const appearance = useAppearance()
   const [notice, setNotice] = useState<string | null>(null)
   const [calendarOpen, setCalendarOpen] = useState(false)
+
+  const stayEyebrow = useText('stay.eyebrow')
+  const lockedHint = useText('stay.lockedHint')
+  const howToReachLabel = useText('stay.howToReach')
+
+  const stayCovers = appearance.covers.stay
+    .map((c) => ({ ...c, url: resolveCoverUrl(c.path) }))
+    .filter((c): c is typeof c & { url: string } => Boolean(c.url))
 
   const handleDragEnd = (
     _e: MouseEvent | TouchEvent | PointerEvent,
@@ -119,7 +136,7 @@ export function StaySheet({ open, onClose }: StaySheetProps) {
 
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="caps-label text-gold/90">The Stay</p>
+                <p className="caps-label text-gold/90">{stayEyebrow}</p>
                 <h2 className="mt-1 font-display text-2xl font-semibold text-ivory">
                   {settings.villaName}
                 </h2>
@@ -141,6 +158,29 @@ export function StaySheet({ open, onClose }: StaySheetProps) {
                 <X size={18} />
               </button>
             </div>
+
+            {stayCovers.length > 0 && (
+              <div className="no-scrollbar -mx-1 mt-4 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-1">
+                {stayCovers.map((cover) => (
+                  <div
+                    key={cover.path}
+                    className={`relative aspect-[16/10] shrink-0 snap-start overflow-hidden rounded-2xl border border-gold/30 bg-bg2 ${
+                      stayCovers.length === 1 ? 'w-full' : 'w-[82%]'
+                    }`}
+                  >
+                    <img
+                      src={cover.url}
+                      alt={settings.villaName}
+                      loading="lazy"
+                      className="h-full w-full object-cover"
+                      style={{
+                        objectPosition: `${cover.focalX}% ${cover.focalY}%`,
+                      }}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
 
             {/* Action buttons (private details gated behind crew login) */}
             {isLoggedIn ? (
@@ -176,7 +216,7 @@ export function StaySheet({ open, onClose }: StaySheetProps) {
               <div className="mt-5 space-y-2.5">
                 <div className="rounded-2xl border border-gold/35 bg-white/5 p-4 text-center">
                   <p className="text-xs leading-relaxed text-ivory/90">
-                    Enter your code to see the address and directions
+                    {lockedHint}
                   </p>
                   <button
                     type="button"
@@ -213,7 +253,7 @@ export function StaySheet({ open, onClose }: StaySheetProps) {
 
             {/* 3-step How to reach stepper */}
             <div className="mt-6">
-              <p className="caps-label mb-3 text-muted">How to reach</p>
+              <p className="caps-label mb-3 text-muted">{howToReachLabel}</p>
               <ol className="space-y-3">
                 {HOW_TO_REACH_STEPS.map((item, idx) => (
                   <li key={item.step} className="relative flex gap-3.5">

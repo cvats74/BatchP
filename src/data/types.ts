@@ -112,3 +112,54 @@ export interface TripStaticData {
   crewPlaceholder: string
   crewCount: number
 }
+
+export type PosterMode = 'generated' | 'full' | 'photo'
+
+export interface ImagePlacement {
+  path: string
+  focalX: number
+  focalY: number
+  overlay: number
+}
+
+export interface PosterAppearance extends ImagePlacement {
+  mode: PosterMode
+}
+
+export type CoverSlotKey =
+  | 'stay'
+  | 'countdown'
+  | 'planDay1'
+  | 'planDay2'
+  | 'planDay3'
+
+export interface AppearanceSettings {
+  poster: PosterAppearance
+  covers: Record<CoverSlotKey, ImagePlacement[]>
+}
+
+export type TextOverrides = Record<string, string>
+
+export type HomeTileId =
+  | 'hero'
+  | 'countdown'
+  | 'stay'
+  | 'rsvp'
+  | 'nextUp'
+  | 'moments'
+  | 'crew'
+
+export interface HomeTileConfig {
+  id: HomeTileId
+  visible: boolean
+}
+
+export interface LayoutSettings {
+  homeTiles: HomeTileConfig[]
+}
+
+export interface SiteConfig {
+  appearance: AppearanceSettings
+  texts: TextOverrides
+  layout: LayoutSettings
+}

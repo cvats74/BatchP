@@ -1,4 +1,11 @@
 import { mapRpcError, RepoError } from '../lib/errors'
+import { processCoverFile, processPosterFile } from '../lib/image'
+import {
+  DEFAULT_SITE_CONFIG,
+  normalizeAppearance,
+  normalizeLayout,
+  normalizeTexts,
+} from '../lib/siteConfig'
 import { requireSupabase } from '../lib/supabase'
 import {
   INVITE_CODE_ALPHABET,
@@ -8,9 +15,13 @@ import {
 } from './trip'
 import type {
   AccentToken,
+  AppearanceSettings,
   ChargeStatus,
+  LayoutSettings,
   RsvpStatus,
   ScheduleIcon,
+  SiteConfig,
+  TextOverrides,
 } from './types'
 
 export interface AdminGuest {
@@ -146,6 +157,14 @@ export interface ScheduleWriteInput {
   highlight: boolean
   icon: ScheduleIcon | ''
   sortOrder: number
+}
+
+export interface UploadedCoverResult {
+  path: string
+  publicUrl: string
+  luminance: number
+  suggestedOverlay: number
+  summaryLabel: string
 }
 
 export interface AdminPhoto {
@@ -1166,6 +1185,132 @@ export const adminRepo = {
     const paths = [photo.path, photo.thumbPath].filter(Boolean)
     if (paths.length > 0) {
       await client.storage.from('moments').remove(paths)
+    }
+  },
+
+  async getSiteConfigAdmin(): Promise<SiteConfig> {
+    const client = requireSupabase()
+    const { data, error } = await client
+      .from('site_settings')
+      .select('key, value')
+      .in('key', ['appearance', 'texts', 'layout'])
+
+    if (error) {
+      throw mapRpcError(error, 'Unable to load site configuration.')
+    }
+
+    const byKey = new Map<string, unknown>()
+    for (const row of (data ?? []) as Array<{ key: string; value: unknown }>) {
+      byKey.set(row.key, row.value)
+    }
+
+    return {
+      appearance: byKey.has('appearance')
+        ? normalizeAppearance(byKey.get('appearance'))
+        : DEFAULT_SITE_CONFIG.appearance,
+      texts: byKey.has('texts')
+        ? normalizeTexts(byKey.get('texts'))
+        : DEFAULT_SITE_CONFIG.texts,
+      layout: byKey.has('layout')
+        ? normalizeLayout(byKey.get('layout'))
+        : DEFAULT_SITE_CONFIG.layout,
+    }
+  },
+
+  async saveAppearanceSettings(
+    appearance: AppearanceSettings,
+  ): Promise<void> {
+    const client = requireSupabase()
+    const { error } = await client.from('site_settings').upsert(
+      {
+        key: 'appearance',
+        value: appearance,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'key' },
+    )
+    if (error) {
+      throw mapRpcError(error, 'Unable to save appearance settings.')
+    }
+  },
+
+  async saveTextOverrides(texts: TextOverrides): Promise<void> {
+    const client = requireSupabase()
+    const cleaned = normalizeTexts(texts)
+    const { error } = await client.from('site_settings').upsert(
+      {
+        key: 'texts',
+        value: cleaned,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'key' },
+    )
+    if (error) {
+      throw mapRpcError(error, 'Unable to save text overrides.')
+    }
+  },
+
+  async saveLayoutSettings(layout: LayoutSettings): Promise<void> {
+    const client = requireSupabase()
+    const { error } = await client.from('site_settings').upsert(
+      {
+        key: 'layout',
+        value: layout,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'key' },
+    )
+    if (error) {
+      throw mapRpcError(error, 'Unable to save layout settings.')
+    }
+  },
+
+  async uploadCoverAsset(
+    slot: string,
+    file: File,
+    kind: 'poster' | 'cover',
+  ): Promise<UploadedCoverResult> {
+    const client = requireSupabase()
+    const processed =
+      kind === 'poster'
+        ? await processPosterFile(file)
+        : await processCoverFile(file)
+    const ext = processed.mimeType === 'image/webp' ? 'webp' : 'jpg'
+    const unique =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    const path = `site/${slot}/${unique}.${ext}`
+
+    const { error } = await client.storage
+      .from('covers')
+      .upload(path, processed.blob, {
+        contentType: processed.mimeType,
+        cacheControl: '31536000',
+        upsert: false,
+      })
+
+    if (error) {
+      throw mapRpcError(error, 'Unable to upload cover image.')
+    }
+
+    const { data: pubData } = client.storage.from('covers').getPublicUrl(path)
+    return {
+      path,
+      publicUrl: pubData.publicUrl,
+      luminance: processed.luminance,
+      suggestedOverlay: processed.suggestedOverlay,
+      summaryLabel: processed.summaryLabel,
+    }
+  },
+
+  async deleteCoverAssets(paths: string[]): Promise<void> {
+    const clean = paths.map((p) => p.trim()).filter((p) => p.startsWith('site/'))
+    if (clean.length === 0) return
+    const client = requireSupabase()
+    const { error } = await client.storage.from('covers').remove(clean)
+    if (error) {
+      throw mapRpcError(error, 'Unable to remove old cover file.')
     }
   },
 }

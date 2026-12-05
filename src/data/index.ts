@@ -10,6 +10,9 @@ export { useToast } from './toastContext'
 export type { ToastContextValue, ToastTone } from './toastContext'
 export { TripSettingsProvider } from './tripSettings'
 export {
+  useAppearance,
+  useLayout,
+  useTexts,
   useTripSettings,
   useTripSettingsRefresh,
 } from './tripSettingsContext'
@@ -28,15 +31,25 @@ export {
 } from './trip'
 export type {
   AccentToken,
+  AppearanceSettings,
   Charge,
   ChargeStatus,
+  CoverSlotKey,
   Guest,
+  HomeTileConfig,
+  HomeTileId,
+  ImagePlacement,
+  LayoutSettings,
   OfficialImage,
   Photo,
   Poll,
   PollOption,
+  PosterAppearance,
+  PosterMode,
   RsvpStatus,
   ScheduleIcon,
   ScheduleItem,
+  SiteConfig,
+  TextOverrides,
   TripStaticData,
 } from './types'

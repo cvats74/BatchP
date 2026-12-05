@@ -1,14 +1,17 @@
 import { Lock, LogOut, RefreshCw, ShieldCheck } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { AdminAppearanceTab } from '../components/admin/AdminAppearanceTab'
 import { AdminDetailsTab } from '../components/admin/AdminDetailsTab'
 import { AdminGuestsTab } from '../components/admin/AdminGuestsTab'
+import { AdminLayoutTab } from '../components/admin/AdminLayoutTab'
 import { AdminPaymentsTab } from '../components/admin/AdminPaymentsTab'
 import { AdminPhotosTab } from '../components/admin/AdminPhotosTab'
 import { AdminPollsTab } from '../components/admin/AdminPollsTab'
 import { AdminRsvpsTab } from '../components/admin/AdminRsvpsTab'
 import { AdminScheduleTab } from '../components/admin/AdminScheduleTab'
+import { AdminTextTab } from '../components/admin/AdminTextTab'
 import { ConfirmDialog } from '../components/admin/ConfirmDialog'
-import { useToast, useTripSettings } from '../data'
+import { useToast, useTripSettings, type SiteConfig } from '../data'
 import {
   adminRepo,
   type AdminCharge,
@@ -19,6 +22,7 @@ import {
   type AdminTripDetailsPayload,
 } from '../data/adminRepo'
 import { mapRpcError } from '../lib/errors'
+import { DEFAULT_SITE_CONFIG } from '../lib/siteConfig'
 import { hasSupabaseEnv } from '../lib/supabase'
 
 type AdminTab =
@@ -29,6 +33,9 @@ type AdminTab =
   | 'details'
   | 'schedule'
   | 'photos'
+  | 'appearance'
+  | 'text'
+  | 'layout'
 type AuthState = 'checking' | 'login' | 'authorized'
 
 type PendingConfirm =
@@ -67,6 +74,7 @@ export default function AdminScreen() {
     useState<AdminTripDetailsPayload | null>(null)
   const [scheduleItems, setScheduleItems] = useState<AdminScheduleItem[]>([])
   const [photos, setPhotos] = useState<AdminPhoto[]>([])
+  const [siteConfig, setSiteConfig] = useState<SiteConfig>(DEFAULT_SITE_CONFIG)
 
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(
     null,
@@ -84,6 +92,7 @@ export default function AdminScreen() {
         detailsPayload,
         scheduleRows,
         photoRows,
+        configPayload,
       ] = await Promise.all([
         adminRepo.listGuestsAdmin(),
         adminRepo.listChargesAdmin(),
@@ -91,6 +100,7 @@ export default function AdminScreen() {
         adminRepo.getTripDetailsAdmin(),
         adminRepo.listScheduleAdmin(),
         adminRepo.listPhotosAdmin(),
+        adminRepo.getSiteConfigAdmin(),
       ])
       setGuests(guestRows)
       setCharges(chargeRows)
@@ -98,6 +108,7 @@ export default function AdminScreen() {
       setTripDetails(detailsPayload)
       setScheduleItems(scheduleRows)
       setPhotos(photoRows)
+      setSiteConfig(configPayload)
     } catch (err) {
       const msg = mapRpcError(err, 'Unable to load admin data.').message
       setDataError(msg)
@@ -165,6 +176,7 @@ export default function AdminScreen() {
     setTripDetails(null)
     setScheduleItems([])
     setPhotos([])
+    setSiteConfig(DEFAULT_SITE_CONFIG)
     setAuthState('login')
     showToast('Signed out.', 'info')
   }
@@ -390,6 +402,9 @@ export default function AdminScreen() {
             { id: 'details', label: 'Details' },
             { id: 'schedule', label: 'Schedule' },
             { id: 'photos', label: 'Photos' },
+            { id: 'appearance', label: 'Appearance' },
+            { id: 'text', label: 'Text' },
+            { id: 'layout', label: 'Layout' },
           ] as const
         ).map(({ id, label }) => {
           const active = activeTab === id
@@ -495,6 +510,33 @@ export default function AdminScreen() {
               photos={photos}
               onRequestDeletePhoto={(photo) =>
                 setPendingConfirm({ kind: 'photo', photo })
+              }
+            />
+          )}
+
+          {activeTab === 'appearance' && (
+            <AdminAppearanceTab
+              appearance={siteConfig.appearance}
+              onAppearanceChange={(next) =>
+                setSiteConfig((prev) => ({ ...prev, appearance: next }))
+              }
+            />
+          )}
+
+          {activeTab === 'text' && (
+            <AdminTextTab
+              texts={siteConfig.texts}
+              onTextsChange={(next) =>
+                setSiteConfig((prev) => ({ ...prev, texts: next }))
+              }
+            />
+          )}
+
+          {activeTab === 'layout' && (
+            <AdminLayoutTab
+              layout={siteConfig.layout}
+              onLayoutChange={(next) =>
+                setSiteConfig((prev) => ({ ...prev, layout: next }))
               }
             />
           )}
