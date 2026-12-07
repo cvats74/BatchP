@@ -1,6 +1,7 @@
 import { mapRpcError, RepoError } from '../lib/errors'
 import { processCoverFile, processImageFile } from '../lib/image'
 import { computeChargeBalance, roundMoney } from '../lib/money'
+import { previewSplit } from '../lib/payments'
 import { DEFAULT_SITE_CONFIG } from '../lib/siteConfig'
 import {
   INITIAL_CREW,
@@ -19,8 +20,10 @@ import {
   type StoredPhotoRecord,
 } from './photoStore'
 import type {
+  SubmitPaymentAutoInput,
   SubmitPaymentInput,
   TripRepo,
+  UpdatePaymentBatchInput,
   UpdatePaymentInput,
   UploadPhotoInput,
 } from './repo'
@@ -191,7 +194,10 @@ class MockTripRepo implements TripRepo {
     }))
 
     const savedPayments = loadJsonArray<Payment>(STORAGE_PAYMENTS_KEY)
-    this.payments = savedPayments ?? buildInitialPayments()
+    this.payments = (savedPayments ?? buildInitialPayments()).map((p) => ({
+      ...p,
+      batchId: p.batchId || p.id,
+    }))
 
     const savedVotes = loadJsonMap<MockPollSeed['votes']>(STORAGE_VOTES_KEY)
     this.polls = INITIAL_POLL_SEEDS.map((p) => ({
@@ -345,8 +351,10 @@ class MockTripRepo implements TripRepo {
     }
 
     const now = new Date().toISOString()
+    const batchId = `batch-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
     const created: Payment = {
       id: `pay-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      batchId,
       guestId: this.activeGuestId,
       chargeId: input.chargeId,
       amount,
@@ -363,6 +371,163 @@ class MockTripRepo implements TripRepo {
     this.payments = [created, ...this.payments]
     saveJsonArray(STORAGE_PAYMENTS_KEY, this.payments)
     return { ...created }
+  }
+
+  async submitPaymentAuto(
+    input: SubmitPaymentAutoInput,
+  ): Promise<Payment[]> {
+    if (!this.activeGuestId) {
+      throw new RepoError('not_logged_in', 'Enter your crew code to continue.')
+    }
+    const amount = roundMoney(input.amount)
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000) {
+      throw mapRpcError('bad_amount')
+    }
+    const firstChargeId = input.chargeId ?? null
+    if (firstChargeId) {
+      const ch = this.charges.find(
+        (c) => c.id === firstChargeId && c.guestId === this.activeGuestId,
+      )
+      if (!ch) {
+        throw mapRpcError('charge_not_found')
+      }
+    }
+    const pendingBatches = new Set(
+      this.payments
+        .filter(
+          (p) => p.guestId === this.activeGuestId && p.status === 'submitted',
+        )
+        .map((p) => p.batchId || p.id),
+    )
+    if (pendingBatches.size >= 20) {
+      throw mapRpcError('too_many_pending')
+    }
+
+    const guestCharges = this.charges.filter(
+      (c) => c.guestId === this.activeGuestId,
+    )
+    const guestPayments = this.payments.filter(
+      (p) => p.guestId === this.activeGuestId,
+    )
+    const items = previewSplit(guestCharges, guestPayments, amount, firstChargeId)
+    const now = new Date().toISOString()
+    const batchId = `batch-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+    const created: Payment[] = items.map((item, idx) => ({
+      id: `pay-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+      batchId,
+      guestId: this.activeGuestId!,
+      chargeId: item.chargeId,
+      amount: roundMoney(item.amount),
+      method: input.method,
+      reference: (input.reference ?? '').trim().slice(0, 40),
+      note: (input.note ?? '').trim().slice(0, 140),
+      paidOn: input.paidOn,
+      status: 'submitted',
+      adminNote: '',
+      createdAt: now,
+      updatedAt: now,
+      confirmedAt: null,
+    }))
+    this.payments = [...created, ...this.payments]
+    saveJsonArray(STORAGE_PAYMENTS_KEY, this.payments)
+    return created.map((p) => ({ ...p }))
+  }
+
+  async updateMyPaymentBatch(
+    input: UpdatePaymentBatchInput,
+  ): Promise<Payment[]> {
+    if (!this.activeGuestId) {
+      throw new RepoError('not_logged_in', 'Enter your crew code to continue.')
+    }
+    const amount = roundMoney(input.amount)
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000) {
+      throw mapRpcError('bad_amount')
+    }
+    const existingRows = this.payments.filter(
+      (p) =>
+        p.guestId === this.activeGuestId &&
+        (p.batchId || p.id) === input.batchId,
+    )
+    if (
+      existingRows.length === 0 ||
+      existingRows.some((p) => p.status !== 'submitted')
+    ) {
+      throw mapRpcError('payment_not_editable')
+    }
+    const firstChargeId = input.chargeId ?? null
+    if (firstChargeId) {
+      const ch = this.charges.find(
+        (c) => c.id === firstChargeId && c.guestId === this.activeGuestId,
+      )
+      if (!ch) {
+        throw mapRpcError('charge_not_found')
+      }
+    }
+
+    const remainingPayments = this.payments.filter(
+      (p) =>
+        !(
+          p.guestId === this.activeGuestId &&
+          (p.batchId || p.id) === input.batchId
+        ),
+    )
+    const guestCharges = this.charges.filter(
+      (c) => c.guestId === this.activeGuestId,
+    )
+    const guestOtherPayments = remainingPayments.filter(
+      (p) => p.guestId === this.activeGuestId,
+    )
+    const items = previewSplit(
+      guestCharges,
+      guestOtherPayments,
+      amount,
+      firstChargeId,
+    )
+    const now = new Date().toISOString()
+    const createdAt = existingRows[0].createdAt
+    const updatedRows: Payment[] = items.map((item, idx) => ({
+      id: `pay-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+      batchId: input.batchId,
+      guestId: this.activeGuestId!,
+      chargeId: item.chargeId,
+      amount: roundMoney(item.amount),
+      method: input.method,
+      reference: (input.reference ?? '').trim().slice(0, 40),
+      note: (input.note ?? '').trim().slice(0, 140),
+      paidOn: input.paidOn,
+      status: 'submitted',
+      adminNote: '',
+      createdAt,
+      updatedAt: now,
+      confirmedAt: null,
+    }))
+
+    this.payments = [...updatedRows, ...remainingPayments]
+    saveJsonArray(STORAGE_PAYMENTS_KEY, this.payments)
+    return updatedRows.map((p) => ({ ...p }))
+  }
+
+  async deleteMyPaymentBatch(batchId: string): Promise<void> {
+    if (!this.activeGuestId) {
+      throw new RepoError('not_logged_in', 'Enter your crew code to continue.')
+    }
+    const existingRows = this.payments.filter(
+      (p) =>
+        p.guestId === this.activeGuestId && (p.batchId || p.id) === batchId,
+    )
+    if (
+      existingRows.length === 0 ||
+      existingRows.some((p) => p.status !== 'submitted')
+    ) {
+      throw mapRpcError('payment_not_editable')
+    }
+    this.payments = this.payments.filter(
+      (p) =>
+        !(
+          p.guestId === this.activeGuestId && (p.batchId || p.id) === batchId
+        ),
+    )
+    saveJsonArray(STORAGE_PAYMENTS_KEY, this.payments)
   }
 
   async updateMyPayment(input: UpdatePaymentInput): Promise<Payment> {

@@ -9,8 +9,10 @@ import {
 } from '../lib/siteConfig'
 import { requireSupabase } from '../lib/supabase'
 import type {
+  SubmitPaymentAutoInput,
   SubmitPaymentInput,
   TripRepo,
+  UpdatePaymentBatchInput,
   UpdatePaymentInput,
   UploadPhotoInput,
 } from './repo'
@@ -85,6 +87,7 @@ interface ChargeBalanceRow extends ChargeRow {
 
 interface PaymentRow {
   id: string
+  batch_id: string | null
   guest_id: string
   charge_id: string | null
   amount: number | string
@@ -198,6 +201,7 @@ function mapChargeBalanceRow(row: ChargeBalanceRow): ChargeBalance {
 function mapPaymentRow(row: PaymentRow): Payment {
   return {
     id: row.id,
+    batchId: row.batch_id || row.id,
     guestId: row.guest_id,
     chargeId: row.charge_id ?? null,
     amount: roundMoney(Number(row.amount ?? 0)),
@@ -511,7 +515,7 @@ class SupabaseTripRepo implements TripRepo {
     const { data, error } = await client
       .from('payments')
       .select(
-        'id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, created_at, updated_at, confirmed_at',
+        'id, batch_id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, created_at, updated_at, confirmed_at',
       )
       .eq('guest_id', guestId)
       .order('paid_on', { ascending: false })
@@ -522,6 +526,69 @@ class SupabaseTripRepo implements TripRepo {
     }
 
     return ((data ?? []) as PaymentRow[]).map(mapPaymentRow)
+  }
+
+  async submitPaymentAuto(
+    input: SubmitPaymentAutoInput,
+  ): Promise<Payment[]> {
+    const client = requireSupabase()
+    const { data, error } = await client.rpc('submit_payment_auto', {
+      p_amount: roundMoney(input.amount),
+      p_method: input.method,
+      p_reference: (input.reference ?? '').trim().slice(0, 40),
+      p_note: (input.note ?? '').trim().slice(0, 140),
+      p_paid_on: input.paidOn,
+      p_charge_id: input.chargeId ?? null,
+    })
+
+    if (error) {
+      throw mapRpcError(error, 'Unable to record payment.')
+    }
+
+    if (Array.isArray(data)) {
+      return (data as PaymentRow[]).map(mapPaymentRow)
+    }
+    if (data && typeof data === 'object' && 'id' in data) {
+      return [mapPaymentRow(data as PaymentRow)]
+    }
+    return []
+  }
+
+  async updateMyPaymentBatch(
+    input: UpdatePaymentBatchInput,
+  ): Promise<Payment[]> {
+    const client = requireSupabase()
+    const { data, error } = await client.rpc('update_my_payment_batch', {
+      p_batch_id: input.batchId,
+      p_amount: roundMoney(input.amount),
+      p_method: input.method,
+      p_reference: (input.reference ?? '').trim().slice(0, 40),
+      p_note: (input.note ?? '').trim().slice(0, 140),
+      p_paid_on: input.paidOn,
+      p_charge_id: input.chargeId ?? null,
+    })
+
+    if (error) {
+      throw mapRpcError(error, 'Unable to update payment.')
+    }
+
+    if (Array.isArray(data)) {
+      return (data as PaymentRow[]).map(mapPaymentRow)
+    }
+    if (data && typeof data === 'object' && 'id' in data) {
+      return [mapPaymentRow(data as PaymentRow)]
+    }
+    return []
+  }
+
+  async deleteMyPaymentBatch(batchId: string): Promise<void> {
+    const client = requireSupabase()
+    const { error } = await client.rpc('delete_my_payment_batch', {
+      p_batch_id: batchId,
+    })
+    if (error) {
+      throw mapRpcError(error, 'Unable to delete payment.')
+    }
   }
 
   async submitPayment(input: SubmitPaymentInput): Promise<Payment> {

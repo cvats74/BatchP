@@ -10,15 +10,23 @@ import {
   useAppearance,
   useTripSettings,
   type HomeTileHeight,
-  type PosterAppearance,
+  type PosterAlign,
+  type PosterCopyKey,
   type PosterMode,
+  type PosterTemplateId,
+  type PosterTextSize,
+  type PosterZone,
+  type PosterAppearance,
 } from '../data'
 import { usePerfBudget } from '../lib/perf'
 import {
   POSTER_ACCENT_PALETTES,
+  POSTER_LINE_ORDER,
+  POSTER_SIZE_SCALE,
   resolvePosterCopyValues,
+  type ResolvedPosterLine,
 } from '../lib/posterCopy'
-import { resolveCoverUrl } from '../lib/siteConfig'
+import { POSTER_ZONES, resolveCoverUrl } from '../lib/siteConfig'
 import { useText } from '../lib/texts'
 import {
   MidnightMountainBackdrop,
@@ -30,6 +38,7 @@ import {
 interface PosterProps {
   variant: 'intro' | 'hero'
   height?: HomeTileHeight
+  preview?: boolean
   onEnter?: () => void
   overridePoster?: PosterAppearance
 }
@@ -41,36 +50,69 @@ const SPRING_TRANSITION = {
 }
 
 const HERO_HEIGHT_CLASS: Record<HomeTileHeight, string> = {
-  s: 'min-h-[272px]',
-  m: 'min-h-[340px]',
-  l: 'min-h-[410px]',
+  s: 'h-[272px]',
+  m: 'h-[340px]',
+  l: 'h-[410px]',
 }
 
-function getDisplayNameFontSize(
-  text: string,
+const ZONE_CONTAINER_STYLE: Record<PosterZone, CSSProperties> = {
+  top: { top: 0, left: 0, right: 0 },
+  upper: { top: '27%', left: 0, right: 0, transform: 'translateY(-50%)' },
+  middle: { top: '48%', left: 0, right: 0, transform: 'translateY(-50%)' },
+  lower: { top: '69%', left: 0, right: 0, transform: 'translateY(-50%)' },
+  bottom: { bottom: 0, left: 0, right: 0 },
+}
+
+const ALIGN_CLASS: Record<PosterAlign, string> = {
+  left: 'self-start text-left',
+  center: 'self-center text-center',
+  right: 'self-end text-right',
+}
+
+function getLineFontSizeRem(
+  key: PosterCopyKey,
+  size: PosterTextSize,
+  textLen: number,
+  template: PosterTemplateId,
   isIntro: boolean,
-  isNeonSign: boolean,
+  heroHeight: HomeTileHeight,
 ): string {
-  const len = text.trim().length
-  if (isIntro) {
-    if (isNeonSign) {
-      return len > 14
-        ? 'clamp(2rem, 8.5vw, 2.75rem)'
-        : 'clamp(2.9rem, 13vw, 3.85rem)'
-    }
-    return len > 14
-      ? 'clamp(1.95rem, 8vw, 2.65rem)'
-      : 'clamp(2.55rem, 11vw, 3.35rem)'
+  const baseMap: Record<PosterCopyKey, number> = {
+    kicker: 0.66,
+    location: 0.66,
+    name: template === 'neon-sign' ? 2.85 : 2.65,
+    title: 0.78,
+    tagline: 0.74,
+    date: 1.85,
+    footer: 0.64,
+    cta: 0.7,
   }
-  if (isNeonSign) {
-    return len > 14 ? '1.75rem' : '2.45rem'
+
+  const sizeScale = POSTER_SIZE_SCALE[size]
+  const contextMul = isIntro
+    ? 1
+    : heroHeight === 's'
+      ? 0.64
+      : heroHeight === 'l'
+        ? 0.8
+        : 0.72
+
+  let lengthShrink = 1
+  if (key === 'name' || key === 'date') {
+    if (textLen > 22) lengthShrink = 0.68
+    else if (textLen > 14) lengthShrink = 0.8
+  } else if (textLen > 38) {
+    lengthShrink = 0.86
   }
-  return len > 14 ? '1.65rem' : '2.1rem'
+
+  const rem = baseMap[key] * sizeScale * contextMul * lengthShrink
+  return `${Math.max(0.54, Number(rem.toFixed(3)))}rem`
 }
 
 export function Poster({
   variant,
   height = 'm',
+  preview = false,
   onEnter,
   overridePoster,
 }: PosterProps) {
@@ -110,6 +152,24 @@ export function Poster({
     ],
   )
 
+  const linesByZone = useMemo(() => {
+    const map: Record<PosterZone, ResolvedPosterLine[]> = {
+      top: [],
+      upper: [],
+      middle: [],
+      lower: [],
+      bottom: [],
+    }
+    const isIntro = variant === 'intro'
+    for (const key of POSTER_LINE_ORDER) {
+      if (key === 'cta' && !isIntro) continue
+      const line = resolvedCopy[key]
+      if (!line.visible) continue
+      map[line.zone].push(line)
+    }
+    return map
+  }, [resolvedCopy, variant])
+
   const { scrollYProgress } = useScroll({
     target: containerRef,
     offset: ['start start', 'end start'],
@@ -137,26 +197,7 @@ export function Poster({
   )
 
   const isIntro = variant === 'intro'
-
-  const topLine =
-    template === 'midnight-mountain' && resolvedCopy.location.visible
-      ? resolvedCopy.location
-      : resolvedCopy.kicker
-  const secondaryTopLine =
-    template === 'midnight-mountain' &&
-    resolvedCopy.location.visible &&
-    resolvedCopy.kicker.visible
-      ? resolvedCopy.kicker
-      : null
-  const bottomLocationLine =
-    template !== 'midnight-mountain' && resolvedCopy.location.visible
-      ? resolvedCopy.location
-      : null
-
-  const topChars = useMemo(
-    () => (topLine.visible ? topLine.text.split('') : []),
-    [topLine],
-  )
+  const isFullscreenIntro = isIntro && !preview
 
   const handleDragEnd = (
     _event: MouseEvent | TouchEvent | PointerEvent,
@@ -172,68 +213,300 @@ export function Poster({
   const isRoyalGold = template === 'royal-gold'
   const isSunsetDrive = template === 'sunset-drive'
 
-  const nameStyle: CSSProperties = isNeonSign
-    ? {
-        fontSize: getDisplayNameFontSize(resolvedCopy.name.text, isIntro, true),
-        color: accent.tint,
-        textShadow: `0 0 8px ${accent.glowStrong}, 0 0 22px ${accent.glowSoft}, 0 0 42px ${accent.glowSoft}`,
-      }
-    : isSunsetDrive
-      ? {
-          fontSize: getDisplayNameFontSize(
-            resolvedCopy.name.text,
-            isIntro,
-            false,
-          ),
-          color: '#F4F1EA',
-          textShadow: '0 4px 18px rgba(8, 4, 16, 0.72)',
-        }
-      : {
-          fontSize: getDisplayNameFontSize(
-            resolvedCopy.name.text,
-            isIntro,
-            false,
-          ),
-          background:
-            'linear-gradient(180deg, #FFF5DB 0%, #E7C873 55%, #BC8E2C 100%)',
-          WebkitBackgroundClip: 'text',
-          WebkitTextFillColor: 'transparent',
-          filter: 'drop-shadow(0 6px 20px rgba(0, 0, 0, 0.45))',
-        }
-
-  const titleNeonStyle: CSSProperties | undefined = isSunsetDrive
-    ? {
-        color: accent.tint,
-        textShadow: `0 0 8px ${accent.glowStrong}, 0 0 20px ${accent.glowSoft}`,
-      }
-    : isRoyalGold
-      ? {
-          color: '#F4F1EA',
-          letterSpacing: '0.28em',
-        }
-      : isNeonSign
-        ? {
-            color: '#E2FAFF',
-            textShadow: '0 0 10px rgba(34,211,238,0.45)',
-          }
-        : undefined
-
-  // Guarantee minimum readable scrim in photo mode even if overlay slider is low
   const effectiveScrim = Math.max(activePoster.overlay, 0.36)
+
+  const renderLine = (line: ResolvedPosterLine) => {
+    const fontSize = getLineFontSizeRem(
+      line.key,
+      line.size,
+      line.text.length,
+      template,
+      isIntro,
+      height,
+    )
+    const alignCls = ALIGN_CLASS[line.align]
+
+    switch (line.key) {
+      case 'kicker': {
+        const chars = line.text.split('')
+        return (
+          <p
+            key="kicker"
+            data-poster-line="kicker"
+            aria-label={line.text}
+            className={`caps-label max-w-full break-words leading-snug tracking-[0.2em] text-ivory/90 ${alignCls}`}
+            style={{ fontSize }}
+          >
+            {chars.map((ch, idx) => (
+              <motion.span
+                key={`${ch}-${idx}`}
+                initial={
+                  isFullscreenIntro && !isConstrained
+                    ? { opacity: 0, y: 4 }
+                    : false
+                }
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  duration: 0.35,
+                  delay:
+                    isFullscreenIntro && !isConstrained
+                      ? 0.04 + idx * 0.012
+                      : 0,
+                }}
+                className="inline-block"
+              >
+                {ch === ' ' ? '\u00A0' : ch}
+              </motion.span>
+            ))}
+          </p>
+        )
+      }
+
+      case 'location':
+        return (
+          <p
+            key="location"
+            data-poster-line="location"
+            className={`caps-label max-w-full break-words leading-snug tracking-[0.2em] text-gold/85 ${alignCls}`}
+            style={{ fontSize }}
+          >
+            {line.text}
+          </p>
+        )
+
+      case 'name': {
+        const nameStyle: CSSProperties = isNeonSign
+          ? {
+              fontSize,
+              color: accent.tint,
+              textShadow: `0 0 8px ${accent.glowStrong}, 0 0 22px ${accent.glowSoft}, 0 0 42px ${accent.glowSoft}`,
+            }
+          : isSunsetDrive
+            ? {
+                fontSize,
+                color: '#F4F1EA',
+                textShadow: '0 4px 18px rgba(8, 4, 16, 0.72)',
+              }
+            : {
+                fontSize,
+                background:
+                  'linear-gradient(180deg, #FFF5DB 0%, #E7C873 55%, #BC8E2C 100%)',
+                WebkitBackgroundClip: 'text',
+                WebkitTextFillColor: 'transparent',
+                filter: 'drop-shadow(0 6px 20px rgba(0, 0, 0, 0.45))',
+              }
+
+        return (
+          <div
+            key="name"
+            data-poster-line="name"
+            className={`relative max-w-full overflow-hidden px-1.5 ${alignCls}`}
+          >
+            <motion.h1
+              initial={
+                isFullscreenIntro && !isConstrained
+                  ? { opacity: 0, y: 12 }
+                  : false
+              }
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                duration: 0.5,
+                delay: isFullscreenIntro && !isConstrained ? 0.16 : 0,
+              }}
+              className={`font-display max-w-full break-words font-semibold italic leading-[1.06] tracking-tight ${
+                isNeonSign
+                  ? isIntro && !isConstrained
+                    ? 'neon-sign'
+                    : 'neon-sign-static'
+                  : ''
+              }`}
+              style={nameStyle}
+            >
+              {line.text}
+            </motion.h1>
+
+            {(template === 'midnight-mountain' || isRoyalGold) &&
+              !isConstrained && (
+                <span
+                  aria-hidden="true"
+                  className="gold-shimmer-bar pointer-events-none absolute inset-y-0 left-0 w-10"
+                  style={{
+                    background:
+                      'linear-gradient(90deg, transparent 0%, rgba(255,248,225,0.42) 50%, transparent 100%)',
+                  }}
+                />
+              )}
+
+            {isRoyalGold && (
+              <div
+                aria-hidden="true"
+                className={`mt-1.5 flex items-center gap-2 ${
+                  line.align === 'left'
+                    ? 'justify-start'
+                    : line.align === 'right'
+                      ? 'justify-end'
+                      : 'justify-center'
+                }`}
+              >
+                <span className="h-px w-8 bg-gold/60" />
+                <span
+                  className="h-1.5 w-1.5 rotate-45"
+                  style={{ backgroundColor: accent.hex }}
+                />
+                <span className="h-px w-8 bg-gold/60" />
+              </div>
+            )}
+          </div>
+        )
+      }
+
+      case 'title': {
+        const titleNeonStyle: CSSProperties = isSunsetDrive
+          ? {
+              fontSize,
+              color: accent.tint,
+              textShadow: `0 0 8px ${accent.glowStrong}, 0 0 20px ${accent.glowSoft}`,
+            }
+          : isRoyalGold
+            ? {
+                fontSize,
+                color: '#F4F1EA',
+                letterSpacing: '0.26em',
+              }
+            : isNeonSign
+              ? {
+                  fontSize,
+                  color: '#E2FAFF',
+                  textShadow: '0 0 10px rgba(34,211,238,0.45)',
+                }
+              : { fontSize }
+
+        return (
+          <div
+            key="title"
+            data-poster-line="title"
+            className={`relative max-w-full overflow-hidden px-1.5 ${alignCls}`}
+          >
+            <motion.p
+              initial={
+                isFullscreenIntro && !isConstrained ? { opacity: 0 } : false
+              }
+              animate={{ opacity: 1 }}
+              transition={{
+                duration: 0.45,
+                delay: isFullscreenIntro && !isConstrained ? 0.28 : 0,
+              }}
+              className={`${
+                template === 'midnight-mountain'
+                  ? isIntro
+                    ? 'neon-sign'
+                    : 'neon-sign-static'
+                  : ''
+              } max-w-full break-words font-sans font-medium tracking-[0.24em] uppercase`}
+              style={titleNeonStyle}
+            >
+              {line.text}
+            </motion.p>
+
+            {template === 'midnight-mountain' && !isConstrained && (
+              <span
+                aria-hidden="true"
+                className="neon-sweep-bar pointer-events-none absolute inset-y-0 left-0 w-12"
+                style={{
+                  background:
+                    'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.28) 50%, transparent 100%)',
+                }}
+              />
+            )}
+          </div>
+        )
+      }
+
+      case 'tagline':
+        return (
+          <p
+            key="tagline"
+            data-poster-line="tagline"
+            className={`max-w-[290px] break-words leading-snug text-ivory/82 ${alignCls}`}
+            style={{ fontSize }}
+          >
+            {line.text}
+          </p>
+        )
+
+      case 'date':
+        return (
+          <motion.p
+            key="date"
+            data-poster-line="date"
+            initial={
+              isFullscreenIntro && !isConstrained
+                ? { opacity: 0, y: 10 }
+                : false
+            }
+            animate={{ opacity: 1, y: 0 }}
+            transition={{
+              duration: 0.45,
+              delay: isFullscreenIntro && !isConstrained ? 0.38 : 0,
+            }}
+            className={`tabular-lining font-display max-w-full break-words font-medium leading-tight tracking-[0.06em] text-ivory ${alignCls}`}
+            style={{ fontSize }}
+          >
+            {line.text}
+          </motion.p>
+        )
+
+      case 'footer':
+        return (
+          <p
+            key="footer"
+            data-poster-line="footer"
+            className={`caps-label max-w-full break-words leading-snug tracking-[0.18em] text-gold/95 ${alignCls}`}
+            style={{ fontSize }}
+          >
+            {line.text}
+          </p>
+        )
+
+      case 'cta':
+        return (
+          <motion.button
+            key="cta"
+            data-poster-line="cta"
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              onEnter?.()
+            }}
+            animate={isConstrained || preview ? undefined : { y: [0, -4, 0] }}
+            transition={
+              isConstrained || preview
+                ? undefined
+                : { duration: 2.1, repeat: Infinity, ease: 'easeInOut' }
+            }
+            className={`inline-flex min-h-[40px] max-w-full items-center gap-1.5 rounded-full px-3 py-1 font-medium tracking-[0.2em] text-ivory/85 uppercase transition-colors hover:text-ivory ${alignCls}`}
+            style={{ fontSize }}
+          >
+            <ChevronUp size={14} style={{ color: accent.hex }} />
+            <span className="break-words">{line.text}</span>
+          </motion.button>
+        )
+    }
+  }
 
   return (
     <motion.section
       ref={containerRef}
       aria-label="Weekend Invitation Poster"
-      drag={isIntro && !isConstrained ? 'y' : false}
+      drag={isFullscreenIntro && !isConstrained ? 'y' : false}
       dragConstraints={{ top: -240, bottom: 0 }}
       dragElastic={{ top: 0.25, bottom: 0.04 }}
-      onDragEnd={isIntro ? handleDragEnd : undefined}
-      onClick={isIntro ? onEnter : undefined}
-      initial={isIntro ? { opacity: 1, y: 0 } : false}
+      onDragEnd={isFullscreenIntro ? handleDragEnd : undefined}
+      onClick={isFullscreenIntro ? onEnter : undefined}
+      initial={isFullscreenIntro ? { opacity: 1, y: 0 } : false}
       animate={{ opacity: 1, y: 0 }}
       exit={
-        isIntro
+        isFullscreenIntro
           ? {
               y: '-100%',
               opacity: 0.92,
@@ -243,9 +516,11 @@ export function Poster({
       }
       transition={{ duration: 0.45, ease: 'easeOut' }}
       className={
-        isIntro
-          ? 'fixed inset-0 z-50 flex h-[100dvh] w-full cursor-pointer touch-pan-x flex-col justify-between overflow-hidden select-none'
-          : `relative flex ${HERO_HEIGHT_CLASS[height]} w-full flex-col justify-between overflow-hidden rounded-[24px] shadow-[0_22px_50px_rgba(4,7,20,0.6)] select-none`
+        isFullscreenIntro
+          ? 'fixed inset-0 z-50 h-[100dvh] w-full cursor-pointer touch-pan-x overflow-hidden select-none'
+          : preview && isIntro
+            ? 'relative h-[500px] w-full overflow-hidden rounded-[24px] shadow-[0_22px_50px_rgba(4,7,20,0.6)] select-none'
+            : `relative ${HERO_HEIGHT_CLASS[height]} w-full overflow-hidden rounded-[24px] shadow-[0_22px_50px_rgba(4,7,20,0.6)] select-none`
       }
       style={{
         background: isNeonSign
@@ -255,7 +530,7 @@ export function Poster({
             : isSunsetDrive
               ? '#160828'
               : 'linear-gradient(180deg, #0B1026 0%, #121A3D 52%, #191B47 100%)',
-        border: !isIntro
+        border: !isFullscreenIntro
           ? `1px solid ${
               isNeonSign ? accent.border : 'rgba(212, 175, 55, 0.35)'
             }`
@@ -340,204 +615,44 @@ export function Poster({
             </div>
           )}
 
-          {/* Poster Content */}
+          {/* Fixed-zone overlay inside safe area */}
           <div
             className={
-              isIntro
-                ? 'relative z-10 mx-auto flex h-full w-full max-w-[390px] flex-col items-center justify-between gap-2 px-7 pt-[max(42px,env(safe-area-inset-top))] pb-[max(34px,env(safe-area-inset-bottom))] text-center'
-                : 'relative z-10 flex h-full w-full flex-col items-center justify-between gap-2 px-6 py-6 text-center'
+              isFullscreenIntro
+                ? 'pointer-events-none absolute inset-0 z-10 mx-auto h-full w-full max-w-[390px] px-7 pt-[max(44px,env(safe-area-inset-top))] pb-[max(32px,env(safe-area-inset-bottom))]'
+                : 'pointer-events-none absolute inset-0 z-10 h-full w-full px-6 py-6'
             }
           >
-            {/* Top Kicker / Location slot */}
-            <div className="flex max-w-full flex-col items-center gap-0.5 pt-1">
-              {topLine.visible && (
-                <p
-                  aria-label={topLine.text}
-                  className="caps-label max-w-full break-words text-[10px] tracking-[0.2em] text-ivory/90"
-                >
-                  {topChars.map((ch, idx) => (
-                    <motion.span
-                      key={`${ch}-${idx}`}
-                      initial={
-                        isIntro && !isConstrained ? { opacity: 0, y: 4 } : false
-                      }
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{
-                        duration: 0.35,
-                        delay:
-                          isIntro && !isConstrained ? 0.04 + idx * 0.012 : 0,
-                      }}
-                      className="inline-block"
-                    >
-                      {ch === ' ' ? '\u00A0' : ch}
-                    </motion.span>
-                  ))}
-                </p>
-              )}
-
-              {secondaryTopLine && (
-                <p className="caps-label max-w-full break-words text-[9.5px] tracking-[0.22em] text-gold/80">
-                  {secondaryTopLine.text}
-                </p>
-              )}
-            </div>
-
-            {/* Centerpiece Typography */}
-            <div className="my-auto flex max-w-full flex-col items-center">
-              {resolvedCopy.name.visible && (
-                <div className="relative max-w-full overflow-hidden px-2">
-                  <motion.h1
-                    initial={
-                      isIntro && !isConstrained ? { opacity: 0, y: 12 } : false
-                    }
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{
-                      duration: 0.5,
-                      delay: isIntro && !isConstrained ? 0.16 : 0,
-                    }}
-                    className={`font-display max-w-full break-words font-semibold italic leading-[1.06] tracking-tight ${
-                      isNeonSign
-                        ? isIntro && !isConstrained
-                          ? 'neon-sign'
-                          : 'neon-sign-static'
-                        : ''
+            <div className="relative h-full w-full">
+              {POSTER_ZONES.map((zone) => {
+                const zoneLines = linesByZone[zone]
+                if (zoneLines.length === 0) return null
+                return (
+                  <div
+                    key={zone}
+                    data-poster-zone={zone}
+                    style={ZONE_CONTAINER_STYLE[zone]}
+                    className={`pointer-events-auto absolute flex flex-col ${
+                      isIntro ? 'gap-1.5' : 'gap-1'
                     }`}
-                    style={nameStyle}
                   >
-                    {resolvedCopy.name.text}
-                  </motion.h1>
-
-                  {(template === 'midnight-mountain' || isRoyalGold) &&
-                    !isConstrained && (
-                      <span
-                        aria-hidden="true"
-                        className="gold-shimmer-bar pointer-events-none absolute inset-y-0 left-0 w-10"
-                        style={{
-                          background:
-                            'linear-gradient(90deg, transparent 0%, rgba(255,248,225,0.42) 50%, transparent 100%)',
-                        }}
-                      />
-                    )}
-                </div>
-              )}
-
-              {isRoyalGold && (
-                <div className="my-2 flex items-center gap-2">
-                  <span className="h-px w-8 bg-gold/60" />
-                  <span
-                    className="h-1.5 w-1.5 rotate-45"
-                    style={{ backgroundColor: accent.hex }}
-                  />
-                  <span className="h-px w-8 bg-gold/60" />
-                </div>
-              )}
-
-              {resolvedCopy.title.visible && (
-                <div className="relative max-w-full overflow-hidden px-2">
-                  <motion.p
-                    initial={
-                      isIntro && !isConstrained ? { opacity: 0 } : false
-                    }
-                    animate={{ opacity: 1 }}
-                    transition={{
-                      duration: 0.45,
-                      delay: isIntro && !isConstrained ? 0.28 : 0,
-                    }}
-                    className={`${
-                      template === 'midnight-mountain'
-                        ? isIntro
-                          ? 'neon-sign mt-3 text-xs'
-                          : 'neon-sign-static mt-2 text-[10.5px]'
-                        : isIntro
-                          ? 'mt-2.5 text-xs'
-                          : 'mt-1.5 text-[10.5px]'
-                    } max-w-full break-words font-sans font-medium tracking-[0.26em] uppercase`}
-                    style={titleNeonStyle}
-                  >
-                    {resolvedCopy.title.text}
-                  </motion.p>
-
-                  {template === 'midnight-mountain' && !isConstrained && (
-                    <span
-                      aria-hidden="true"
-                      className="neon-sweep-bar pointer-events-none absolute inset-y-0 left-0 w-12"
-                      style={{
-                        background:
-                          'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.28) 50%, transparent 100%)',
-                      }}
-                    />
-                  )}
-                </div>
-              )}
-
-              {resolvedCopy.tagline.visible && (
-                <p className="mt-1.5 max-w-[280px] break-words text-[11px] leading-snug text-ivory/80">
-                  {resolvedCopy.tagline.text}
-                </p>
-              )}
-
-              {resolvedCopy.date.visible && (
-                <motion.p
-                  initial={
-                    isIntro && !isConstrained ? { opacity: 0, y: 10 } : false
-                  }
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{
-                    duration: 0.45,
-                    delay: isIntro && !isConstrained ? 0.38 : 0,
-                  }}
-                  className={`tabular-lining font-display max-w-full break-words font-medium tracking-[0.06em] text-ivory ${
-                    isIntro ? 'mt-5 text-3xl' : 'mt-3 text-xl'
-                  }`}
-                >
-                  {resolvedCopy.date.text}
-                </motion.p>
-              )}
-
-              {bottomLocationLine && (
-                <p className="caps-label mt-1.5 max-w-full break-words text-[9.5px] tracking-[0.18em] text-muted">
-                  {bottomLocationLine.text}
-                </p>
-              )}
-            </div>
-
-            {/* Footer */}
-            <div className="flex max-w-full flex-col items-center gap-2 pb-1">
-              {resolvedCopy.footer.visible && (
-                <p className="caps-label max-w-full break-words text-[9.5px] tracking-[0.18em] text-gold/95">
-                  {resolvedCopy.footer.text}
-                </p>
-              )}
-
-              {isIntro && resolvedCopy.cta.visible && (
-                <motion.button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onEnter?.()
-                  }}
-                  animate={isConstrained ? undefined : { y: [0, -4, 0] }}
-                  transition={
-                    isConstrained
-                      ? undefined
-                      : { duration: 2.1, repeat: Infinity, ease: 'easeInOut' }
-                  }
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 py-2 text-[11px] font-medium tracking-[0.2em] text-ivory/85 uppercase transition-colors hover:text-ivory"
-                >
-                  <ChevronUp
-                    size={14}
-                    style={{ color: accent.hex }}
-                  />
-                  <span>{resolvedCopy.cta.text}</span>
-                </motion.button>
-              )}
+                    {zoneLines.map(renderLine)}
+                  </div>
+                )
+              })}
             </div>
           </div>
         </>
       )}
 
       {effectiveMode === 'full' && isIntro && (
-        <div className="relative z-10 mt-auto flex justify-center pb-[max(24px,env(safe-area-inset-bottom))]">
+        <div
+          className={`relative z-10 flex h-full w-full items-end justify-center ${
+            isFullscreenIntro
+              ? 'pb-[max(24px,env(safe-area-inset-bottom))]'
+              : 'pb-5'
+          }`}
+        >
           <button
             type="button"
             aria-label={resolvedCopy.cta.text || 'Enter'}

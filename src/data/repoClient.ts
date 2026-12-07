@@ -31,6 +31,11 @@ function createDevMockRepoProxy(): TripRepo {
     updateMyPayment: async (input) => (await load()).updateMyPayment(input),
     deleteMyPayment: async (paymentId) =>
       (await load()).deleteMyPayment(paymentId),
+    submitPaymentAuto: async (input) => (await load()).submitPaymentAuto(input),
+    updateMyPaymentBatch: async (input) =>
+      (await load()).updateMyPaymentBatch(input),
+    deleteMyPaymentBatch: async (batchId) =>
+      (await load()).deleteMyPaymentBatch(batchId),
     markChargePaid: async (chargeId) => (await load()).markChargePaid(chargeId),
     getPolls: async () => (await load()).getPolls(),
     castVote: async (pollId, optionId, guestId) =>

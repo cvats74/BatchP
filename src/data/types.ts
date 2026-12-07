@@ -101,6 +101,7 @@ export interface ChargeBalance extends Charge {
 
 export interface Payment {
   id: string
+  batchId: string
   guestId: string
   chargeId: string | null
   amount: number
@@ -172,10 +173,17 @@ export type PosterCopyKey =
   | 'footer'
   | 'cta'
 
+export type PosterZone = 'top' | 'upper' | 'middle' | 'lower' | 'bottom'
+export type PosterAlign = 'left' | 'center' | 'right'
+export type PosterTextSize = 's' | 'm' | 'l'
+
 export interface PosterCopyField {
   mode: 'auto' | 'custom'
   custom: string
   visible: boolean
+  zone: PosterZone
+  align: PosterAlign
+  size: PosterTextSize
 }
 
 export type PosterCopySettings = Record<PosterCopyKey, PosterCopyField>

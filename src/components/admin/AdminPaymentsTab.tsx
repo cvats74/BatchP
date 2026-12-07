@@ -31,6 +31,12 @@ import {
   sumMoney,
 } from '../../lib/money'
 import {
+  formatSplitText,
+  groupBatches,
+  previewSplit,
+  type PaymentBatch,
+} from '../../lib/payments'
+import {
   ADMIN_CARD_CLASS,
   ADMIN_DANGER_BTN_CLASS,
   ADMIN_INPUT_CLASS,
@@ -281,13 +287,15 @@ export function AdminPaymentsTab({
   const [busyPaymentId, setBusyPaymentId] = useState<string | null>(null)
   const [bulkBusy, setBulkBusy] = useState(false)
 
-  // Queue multi-select + adjust/reject inline state
+  // Queue multi-select + adjust/reject inline state (keyed by batchId)
   const [selectedQueueIds, setSelectedQueueIds] = useState<string[]>([])
-  const [adjustingPaymentId, setAdjustingPaymentId] = useState<string | null>(
+  const [adjustingBatchId, setAdjustingBatchId] = useState<string | null>(
     null,
   )
-  const [adjustAmountInput, setAdjustAmountInput] = useState('')
-  const [rejectingPaymentId, setRejectingPaymentId] = useState<string | null>(
+  const [adjustRowAmounts, setAdjustRowAmounts] = useState<
+    Record<string, string>
+  >({})
+  const [rejectingBatchId, setRejectingBatchId] = useState<string | null>(
     null,
   )
   const [rejectReasonInput, setRejectReasonInput] = useState('')
@@ -328,7 +336,6 @@ export function AdminPaymentsTab({
   const [cashChargeId, setCashChargeId] = useState('')
   const [cashAmount, setCashAmount] = useState('')
   const [cashMethod, setCashMethod] = useState<PaymentMethod>('cash')
-  const [cashRef, setCashRef] = useState('')
   const [cashNote, setCashNote] = useState('')
   const [cashPaidOn, setCashPaidOn] = useState(getTodayIstIsoDate)
   const [creatingCash, setCreatingCash] = useState(false)
@@ -338,6 +345,16 @@ export function AdminPaymentsTab({
     Record<string, string>
   >({})
 
+  const guestsById = useMemo(
+    () => new Map(guests.map((g) => [g.id, g.name])),
+    [guests],
+  )
+
+  const chargeTitlesById = useMemo(
+    () => new Map(charges.map((c) => [c.id, c.title])),
+    [charges],
+  )
+
   const balanceByChargeId = useMemo(() => {
     const map = new Map<string, AdminChargeBalance>()
     for (const b of chargeBalances) {
@@ -346,15 +363,18 @@ export function AdminPaymentsTab({
     return map
   }, [chargeBalances])
 
-  const awaitingQueue = useMemo(
-    () => payments.filter((p) => p.status === 'submitted'),
-    [payments],
-  )
+  const awaitingBatches = useMemo(() => {
+    const submittedRows = payments.filter((p) => p.status === 'submitted')
+    return groupBatches(submittedRows, chargeTitlesById).map((batch) => ({
+      ...batch,
+      guestName: guestsById.get(batch.guestId) ?? 'Guest',
+    }))
+  }, [chargeTitlesById, guestsById, payments])
 
   const selectedQueueSet = useMemo(() => {
-    const valid = new Set(awaitingQueue.map((p) => p.id))
+    const valid = new Set(awaitingBatches.map((b) => b.batchId))
     return new Set(selectedQueueIds.filter((id) => valid.has(id)))
-  }, [awaitingQueue, selectedQueueIds])
+  }, [awaitingBatches, selectedQueueIds])
 
   const guestLedgerStats = useMemo(() => {
     const map = new Map<
@@ -578,14 +598,17 @@ export function AdminPaymentsTab({
     customAmounts,
   ])
 
-  const handleConfirmPayment = async (p: AdminPayment) => {
+  const handleConfirmBatch = async (b: PaymentBatch & { guestName: string }) => {
     if (busyPaymentId) return
-    setBusyPaymentId(p.id)
+    setBusyPaymentId(b.batchId)
     try {
-      await adminRepo.confirmPaymentAdmin(p.id)
+      await adminRepo.confirmPaymentBatchAdmin(b.batchId)
       await onRefreshPayments()
-      setSelectedQueueIds((prev) => prev.filter((id) => id !== p.id))
-      showToast(`Confirmed ${formatInr(p.amount)} from ${p.guestName}.`, 'success')
+      setSelectedQueueIds((prev) => prev.filter((id) => id !== b.batchId))
+      showToast(
+        `Confirmed ${formatInr(b.amount)} from ${b.guestName}.`,
+        'success',
+      )
     } catch (err) {
       showToast(mapRpcError(err, 'Unable to confirm payment.').message, 'error')
     } finally {
@@ -598,7 +621,7 @@ export function AdminPaymentsTab({
     if (ids.length === 0 || bulkBusy) return
     setBulkBusy(true)
     try {
-      await adminRepo.confirmPaymentsBulkAdmin(ids)
+      await adminRepo.confirmPaymentBatchesBulkAdmin(ids)
       await onRefreshPayments()
       setSelectedQueueIds([])
       showToast(
@@ -612,48 +635,63 @@ export function AdminPaymentsTab({
     }
   }
 
-  const handleAdjustConfirm = async (p: AdminPayment) => {
+  const handleAdjustBatchConfirm = async (
+    b: PaymentBatch & { guestName: string },
+  ) => {
     if (busyPaymentId) return
-    const nextAmt = Number(adjustAmountInput)
-    if (!Number.isFinite(nextAmt) || nextAmt <= 0 || nextAmt > 1000000) {
-      showToast('Enter a valid amount between Rs 0.01 and Rs 10,00,000.', 'error')
+    const updates = b.rows.map((r) => {
+      const nextAmt = roundMoney(Number(adjustRowAmounts[r.id] ?? r.amount))
+      return {
+        id: r.id,
+        amount: nextAmt,
+        originalAmount: r.amount,
+        existingAdminNote: r.adminNote,
+      }
+    })
+    if (
+      updates.some(
+        (u) => !Number.isFinite(u.amount) || u.amount <= 0 || u.amount > 1000000,
+      )
+    ) {
+      showToast(
+        'Enter valid amounts between Rs 0.01 and Rs 10,00,000 for all rows.',
+        'error',
+      )
       return
     }
-    setBusyPaymentId(p.id)
+    setBusyPaymentId(b.batchId)
     try {
-      await adminRepo.adjustAndConfirmPaymentAdmin(
-        p.id,
-        nextAmt,
-        p.amount,
-        p.adminNote,
-      )
+      await adminRepo.adjustAndConfirmBatchAdmin(updates)
       await onRefreshPayments()
-      setAdjustingPaymentId(null)
-      setAdjustAmountInput('')
+      setAdjustingBatchId(null)
+      setAdjustRowAmounts({})
+      const totalNew = sumMoney(updates.map((u) => u.amount))
       showToast(
-        `Adjusted to ${formatInr(nextAmt)} & confirmed for ${p.guestName}.`,
+        `Adjusted to ${formatInr(totalNew)} & confirmed for ${b.guestName}.`,
         'success',
       )
     } catch (err) {
-      showToast(mapRpcError(err, 'Unable to adjust payment.').message, 'error')
+      showToast(mapRpcError(err, 'Unable to adjust batch.').message, 'error')
     } finally {
       setBusyPaymentId(null)
     }
   }
 
-  const handleRejectPayment = async (p: AdminPayment) => {
+  const handleRejectBatch = async (
+    b: PaymentBatch & { guestName: string },
+  ) => {
     if (busyPaymentId) return
     if (!rejectReasonInput.trim()) {
       showToast('Enter a rejection reason for the guest.', 'error')
       return
     }
-    setBusyPaymentId(p.id)
+    setBusyPaymentId(b.batchId)
     try {
-      await adminRepo.rejectPaymentAdmin(p.id, rejectReasonInput)
+      await adminRepo.rejectPaymentBatchAdmin(b.batchId, rejectReasonInput)
       await onRefreshPayments()
-      setRejectingPaymentId(null)
+      setRejectingBatchId(null)
       setRejectReasonInput('')
-      showToast(`Rejected payment from ${p.guestName}.`, 'info')
+      showToast(`Rejected payment from ${b.guestName}.`, 'info')
     } catch (err) {
       showToast(mapRpcError(err, 'Unable to reject payment.').message, 'error')
     } finally {
@@ -715,12 +753,11 @@ export function AdminPaymentsTab({
     const targetGuest = guestId || guests[0]?.id || ''
     const stats = guestLedgerStats.get(targetGuest)
     setCashGuestId(targetGuest)
-    setCashChargeId(stats?.allCharges[0]?.id ?? '')
+    setCashChargeId('')
     const suggested =
       stats && stats.remaining > 0 ? String(stats.remaining) : ''
     setCashAmount(suggested)
     setCashMethod('cash')
-    setCashRef('')
     setCashNote('')
     setCashPaidOn(getTodayIstIsoDate())
     setCashError(null)
@@ -908,12 +945,11 @@ export function AdminPaymentsTab({
     setCashError(null)
     setCreatingCash(true)
     try {
-      await adminRepo.addCashPaymentAdmin({
+      await adminRepo.addAdminPayment({
         guestId: targetGuestId,
         chargeId: cashChargeId || null,
         amount: amountNum,
         method: cashMethod,
-        reference: cashRef.trim().slice(0, 40),
         note: cashNote.trim(),
         paidOn: cashPaidOn,
       })
@@ -1380,13 +1416,13 @@ export function AdminPaymentsTab({
         </button>
       </div>
 
-      {/* Awaiting confirmation queue */}
-      {awaitingQueue.length > 0 && (
+      {/* Awaiting confirmation queue (grouped by batch_id) */}
+      {awaitingBatches.length > 0 && (
         <section className={`${ADMIN_CARD_CLASS} space-y-3 border-cyan/35 p-4`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-xs font-semibold tracking-wider uppercase text-cyan">
-                Awaiting confirmation ({awaitingQueue.length})
+                Awaiting confirmation ({awaitingBatches.length})
               </p>
               <p className="text-xs text-muted">
                 Verify bank / UPI credit before confirming.
@@ -1398,15 +1434,15 @@ export function AdminPaymentsTab({
                 type="button"
                 onClick={() =>
                   setSelectedQueueIds(
-                    selectedQueueSet.size === awaitingQueue.length
+                    selectedQueueSet.size === awaitingBatches.length
                       ? []
-                      : awaitingQueue.map((p) => p.id),
+                      : awaitingBatches.map((b) => b.batchId),
                   )
                 }
                 className={ADMIN_SECONDARY_BTN_CLASS}
               >
                 <span>
-                  {selectedQueueSet.size === awaitingQueue.length
+                  {selectedQueueSet.size === awaitingBatches.length
                     ? 'Clear selection'
                     : 'Select all'}
                 </span>
@@ -1431,15 +1467,16 @@ export function AdminPaymentsTab({
           </div>
 
           <div className="space-y-2.5">
-            {awaitingQueue.map((p) => {
-              const checked = selectedQueueSet.has(p.id)
-              const busy = busyPaymentId === p.id || bulkBusy
-              const isAdjusting = adjustingPaymentId === p.id
-              const isRejecting = rejectingPaymentId === p.id
+            {awaitingBatches.map((b) => {
+              const checked = selectedQueueSet.has(b.batchId)
+              const busy = busyPaymentId === b.batchId || bulkBusy
+              const isAdjusting = adjustingBatchId === b.batchId
+              const isRejecting = rejectingBatchId === b.batchId
+              const splitSummary = formatSplitText(b.appliedTo, ', ')
 
               return (
                 <div
-                  key={p.id}
+                  key={b.batchId}
                   className="space-y-2.5 rounded-xl border border-white/10 bg-[#0B1026] p-3"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1450,35 +1487,37 @@ export function AdminPaymentsTab({
                         disabled={busy}
                         onChange={() =>
                           setSelectedQueueIds((prev) =>
-                            prev.includes(p.id)
-                              ? prev.filter((id) => id !== p.id)
-                              : [...prev, p.id],
+                            prev.includes(b.batchId)
+                              ? prev.filter((id) => id !== b.batchId)
+                              : [...prev, b.batchId],
                           )
                         }
                         className="mt-1 h-4 w-4 shrink-0 accent-[#22D3EE]"
                       />
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-ivory">
-                          {p.guestName}{' '}
-                          <span className="font-normal text-muted">
-                            · {p.chargeTitle ?? 'On account'}
-                          </span>
+                          {b.guestName}
                         </p>
                         <p className="tabular-lining mt-0.5 text-sm font-semibold text-cyan">
-                          {formatInr(p.amount)}{' '}
+                          {formatInr(b.amount)}{' '}
                           <span className="text-xs font-normal text-muted">
-                            · {METHOD_LABELS[p.method]} ·{' '}
-                            {formatShortDate(p.paidOn)}
+                            · {METHOD_LABELS[b.method]} ·{' '}
+                            {formatShortDate(b.paidOn)}
                           </span>
                         </p>
-                        {p.reference && (
-                          <p className="mt-0.5 text-xs text-muted">
-                            Ref / UTR: {p.reference}
+                        {splitSummary && (
+                          <p className="mt-0.5 text-xs text-ivory/85">
+                            Split: {splitSummary}
                           </p>
                         )}
-                        {p.note && (
+                        {b.reference && (
+                          <p className="mt-0.5 text-xs text-muted">
+                            Ref / UTR: {b.reference}
+                          </p>
+                        )}
+                        {b.note && (
                           <p className="mt-0.5 text-xs text-ivory/80">
-                            Note: {p.note}
+                            Note: {b.note}
                           </p>
                         )}
                       </div>
@@ -1488,7 +1527,7 @@ export function AdminPaymentsTab({
                       <button
                         type="button"
                         disabled={busy}
-                        onClick={() => void handleConfirmPayment(p)}
+                        onClick={() => void handleConfirmBatch(b)}
                         className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-teal/50 bg-teal/18 px-3 text-xs font-semibold text-teal hover:bg-teal/28 disabled:opacity-45"
                       >
                         <CheckCircle2 size={14} />
@@ -1499,12 +1538,16 @@ export function AdminPaymentsTab({
                         type="button"
                         disabled={busy}
                         onClick={() => {
-                          setRejectingPaymentId(null)
+                          setRejectingBatchId(null)
                           if (isAdjusting) {
-                            setAdjustingPaymentId(null)
+                            setAdjustingBatchId(null)
                           } else {
-                            setAdjustingPaymentId(p.id)
-                            setAdjustAmountInput(String(p.amount))
+                            setAdjustingBatchId(b.batchId)
+                            const draftMap: Record<string, string> = {}
+                            for (const row of b.rows) {
+                              draftMap[row.id] = String(row.amount)
+                            }
+                            setAdjustRowAmounts(draftMap)
                           }
                         }}
                         className={ADMIN_SECONDARY_BTN_CLASS}
@@ -1517,11 +1560,11 @@ export function AdminPaymentsTab({
                         type="button"
                         disabled={busy}
                         onClick={() => {
-                          setAdjustingPaymentId(null)
+                          setAdjustingBatchId(null)
                           if (isRejecting) {
-                            setRejectingPaymentId(null)
+                            setRejectingBatchId(null)
                           } else {
-                            setRejectingPaymentId(p.id)
+                            setRejectingBatchId(b.batchId)
                             setRejectReasonInput('')
                           }
                         }}
@@ -1534,26 +1577,47 @@ export function AdminPaymentsTab({
                   </div>
 
                   {isAdjusting && (
-                    <div className="flex flex-col gap-2 rounded-xl border border-gold/30 bg-[#11162B] p-3 sm:flex-row sm:items-end">
-                      <label className="block flex-1 space-y-1">
-                        <span className="text-xs font-medium text-muted">
-                          Confirmed amount (Rs) — original {formatInr(p.amount)} logged in note
-                        </span>
-                        <input
-                          type="number"
-                          min="0.01"
-                          max="1000000"
-                          step="any"
-                          value={adjustAmountInput}
-                          onChange={(e) => setAdjustAmountInput(e.target.value)}
-                          className={`${ADMIN_INPUT_CLASS} tabular-lining`}
-                        />
-                      </label>
-                      <div className="flex gap-2">
+                    <div className="space-y-2.5 rounded-xl border border-gold/30 bg-[#11162B] p-3">
+                      <p className="text-xs font-medium text-muted">
+                        Edit per-row amounts (original values will be logged in
+                        notes)
+                      </p>
+                      <div className="space-y-2">
+                        {b.rows.map((row) => {
+                          const rowLabel = row.chargeId
+                            ? chargeTitlesById.get(row.chargeId) ?? 'Expense'
+                            : 'Extra'
+                          return (
+                            <label
+                              key={row.id}
+                              className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between"
+                            >
+                              <span className="text-xs font-medium text-ivory">
+                                {rowLabel} (was {formatInr(row.amount)})
+                              </span>
+                              <input
+                                type="number"
+                                min="0.01"
+                                max="1000000"
+                                step="any"
+                                value={adjustRowAmounts[row.id] ?? String(row.amount)}
+                                onChange={(e) =>
+                                  setAdjustRowAmounts((prev) => ({
+                                    ...prev,
+                                    [row.id]: e.target.value,
+                                  }))
+                                }
+                                className={`${ADMIN_INPUT_CLASS} tabular-lining sm:w-40`}
+                              />
+                            </label>
+                          )
+                        })}
+                      </div>
+                      <div className="flex justify-end gap-2">
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => setAdjustingPaymentId(null)}
+                          onClick={() => setAdjustingBatchId(null)}
                           className={ADMIN_SECONDARY_BTN_CLASS}
                         >
                           Cancel
@@ -1561,10 +1625,10 @@ export function AdminPaymentsTab({
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => void handleAdjustConfirm(p)}
+                          onClick={() => void handleAdjustBatchConfirm(b)}
                           className={ADMIN_PRIMARY_BTN_CLASS}
                         >
-                          Confirm adjusted
+                          Save & confirm
                         </button>
                       </div>
                     </div>
@@ -1588,7 +1652,7 @@ export function AdminPaymentsTab({
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => setRejectingPaymentId(null)}
+                          onClick={() => setRejectingBatchId(null)}
                           className={ADMIN_SECONDARY_BTN_CLASS}
                         >
                           Cancel
@@ -1596,10 +1660,10 @@ export function AdminPaymentsTab({
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => void handleRejectPayment(p)}
+                          onClick={() => void handleRejectBatch(b)}
                           className={ADMIN_DANGER_BTN_CLASS}
                         >
-                          Reject payment
+                          Reject batch
                         </button>
                       </div>
                     </div>
@@ -2328,8 +2392,7 @@ export function AdminPaymentsTab({
               onChange={(e) => {
                 const gid = e.target.value
                 setCashGuestId(gid)
-                const stats = guestLedgerStats.get(gid)
-                setCashChargeId(stats?.allCharges[0]?.id ?? '')
+                setCashChargeId('')
               }}
               className={ADMIN_SELECT_CLASS}
             >
@@ -2343,21 +2406,21 @@ export function AdminPaymentsTab({
 
           <label className="block space-y-1">
             <span className="text-xs font-medium text-muted">
-              Apply to charge
+              Apply to expense first (optional)
             </span>
             <select
               value={cashChargeId}
               onChange={(e) => setCashChargeId(e.target.value)}
               className={ADMIN_SELECT_CLASS}
             >
-              <option value="">On account (unallocated)</option>
+              <option value="">Automatic (earliest due date)</option>
               {(guestLedgerStats.get(cashGuestId)?.allCharges ?? []).map(
                 (gc) => {
                   const bal = balanceByChargeId.get(gc.id)
                   const rem = bal ? bal.remaining : gc.amount
                   return (
                     <option key={gc.id} value={gc.id}>
-                      {gc.title} (Rem: {formatInr(rem)})
+                      {gc.title} (Left: {formatInr(rem)})
                     </option>
                   )
                 },
@@ -2400,21 +2463,33 @@ export function AdminPaymentsTab({
             </label>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="block space-y-1">
-              <span className="text-xs font-medium text-muted">
-                Reference (optional)
+          {Number(cashAmount) > 0 && (
+            <div className="rounded-xl border border-cyan/25 bg-[#0B1026] px-3 py-2 text-xs text-ivory/90">
+              Split preview:{' '}
+              <span className="font-medium text-cyan">
+                {formatSplitText(
+                  previewSplit(
+                    (guestLedgerStats.get(cashGuestId)?.allCharges ?? []).map(
+                      (c) => ({
+                        id: c.id,
+                        guestId: c.guestId,
+                        title: c.title,
+                        amount: c.amount,
+                        currency: c.currency,
+                        dueDate: c.dueDate,
+                        status: c.status,
+                      }),
+                    ),
+                    guestLedgerStats.get(cashGuestId)?.guestPayments ?? [],
+                    Number(cashAmount),
+                    cashChargeId || null,
+                  ),
+                )}
               </span>
-              <input
-                type="text"
-                maxLength={40}
-                value={cashRef}
-                onChange={(e) => setCashRef(e.target.value)}
-                placeholder="UTR / receipt"
-                className={ADMIN_INPUT_CLASS}
-              />
-            </label>
+            </div>
+          )}
 
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block space-y-1">
               <span className="text-xs font-medium text-muted">Paid on</span>
               <input
@@ -2424,18 +2499,19 @@ export function AdminPaymentsTab({
                 className={ADMIN_INPUT_CLASS}
               />
             </label>
-          </div>
 
-          <label className="block space-y-1">
-            <span className="text-xs font-medium text-muted">Note</span>
-            <input
-              type="text"
-              value={cashNote}
-              onChange={(e) => setCashNote(e.target.value)}
-              placeholder="Collected in person"
-              className={ADMIN_INPUT_CLASS}
-            />
-          </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-muted">Note</span>
+              <input
+                type="text"
+                maxLength={140}
+                value={cashNote}
+                onChange={(e) => setCashNote(e.target.value)}
+                placeholder="Collected in person"
+                className={ADMIN_INPUT_CLASS}
+              />
+            </label>
+          </div>
 
           {cashError && (
             <p role="alert" className="text-sm text-coral">

@@ -1,9 +1,12 @@
 import {
   formatPosterDates,
   type PosterAccent,
+  type PosterAlign,
   type PosterCopyKey,
   type PosterCopySettings,
   type PosterTemplateId,
+  type PosterTextSize,
+  type PosterZone,
   type TripStaticData,
 } from '../data'
 
@@ -137,29 +140,72 @@ export function getAutoPosterLine(
   }
 }
 
+export interface ResolvedPosterLine {
+  key: PosterCopyKey
+  text: string
+  visible: boolean
+  zone: PosterZone
+  align: PosterAlign
+  size: PosterTextSize
+}
+
+export const POSTER_LINE_ORDER: PosterCopyKey[] = [
+  'kicker',
+  'location',
+  'name',
+  'title',
+  'tagline',
+  'date',
+  'footer',
+  'cta',
+]
+
+export const POSTER_ZONE_LABELS: Record<PosterZone, string> = {
+  top: 'Top',
+  upper: 'Upper',
+  middle: 'Middle',
+  lower: 'Lower',
+  bottom: 'Bottom',
+}
+
+export const POSTER_ALIGN_LABELS: Record<PosterAlign, string> = {
+  left: 'Left',
+  center: 'Center',
+  right: 'Right',
+}
+
+export const POSTER_SIZE_SCALE: Record<PosterTextSize, number> = {
+  s: 0.85,
+  m: 1,
+  l: 1.2,
+}
+
 export function resolvePosterCopyValues(
   copy: PosterCopySettings,
   settings: TripStaticData,
   fallbacks: AutoTextFallbacks,
-): Record<PosterCopyKey, { text: string; visible: boolean }> {
-  const resolveOne = (key: PosterCopyKey) => {
+): Record<PosterCopyKey, ResolvedPosterLine> {
+  const resolveOne = (key: PosterCopyKey): ResolvedPosterLine => {
     const cfg = copy[key]
     const autoText = getAutoPosterLine(key, settings, fallbacks)
-    const text =
-      cfg.mode === 'custom' ? cfg.custom.trim() : autoText
+    const text = cfg.mode === 'custom' ? cfg.custom.trim() : autoText
     return {
+      key,
       text,
       visible: cfg.visible && text.length > 0,
+      zone: cfg.zone,
+      align: cfg.align,
+      size: cfg.size,
     }
   }
 
   return {
     kicker: resolveOne('kicker'),
+    location: resolveOne('location'),
     name: resolveOne('name'),
     title: resolveOne('title'),
     tagline: resolveOne('tagline'),
     date: resolveOne('date'),
-    location: resolveOne('location'),
     footer: resolveOne('footer'),
     cta: resolveOne('cta'),
   }

@@ -8,6 +8,7 @@ export interface UpiPayParams {
   upiName?: string
   amount: number
   note?: string
+  includeAmount?: boolean
 }
 
 export interface IosUpiAppOption {
@@ -50,21 +51,24 @@ export function buildUpiQueryString({
   upiName,
   amount,
   note,
+  includeAmount = true,
 }: UpiPayParams): string {
   const pa = upiId.trim()
   const pn = (upiName || 'Trip Organiser').trim().slice(0, 50)
-  const safeAmount = Math.max(0.01, roundMoney(amount))
-  const am = safeAmount.toFixed(2)
   const rawNote = (note || 'Monty trip payment').trim().replace(/\s+/g, ' ')
   const tn = rawNote.slice(0, 40)
 
   const pairs: Array<[string, string]> = [
     ['pa', pa],
     ['pn', pn],
-    ['am', am],
-    ['cu', 'INR'],
-    ['tn', tn],
   ]
+
+  if (includeAmount && Number.isFinite(amount) && roundMoney(amount) > 0) {
+    const safeAmount = Math.max(0.01, roundMoney(amount))
+    pairs.push(['am', safeAmount.toFixed(2)])
+  }
+
+  pairs.push(['cu', 'INR'], ['tn', tn])
 
   return pairs
     .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)

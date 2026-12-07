@@ -4,9 +4,13 @@ export type AppErrorCode =
   | 'photo_limit'
   | 'bad_code'
   | 'bad_amount'
+  | 'bad_method'
+  | 'bad_date'
   | 'too_many_pending'
   | 'payment_not_editable'
   | 'charge_not_found'
+  | 'not_admin'
+  | 'guest_not_found'
   | 'network'
   | 'unknown'
 
@@ -118,25 +122,47 @@ export function mapRpcError(err: unknown, fallbackMessage?: string): RepoError {
     )
   }
 
+  if (lower.includes('bad_method')) {
+    return new RepoError(
+      'bad_method',
+      'Pick UPI, Cash, Bank, or Other as the payment method.',
+    )
+  }
+
+  if (lower.includes('bad_date')) {
+    return new RepoError('bad_date', 'Enter a valid payment date.')
+  }
+
   if (lower.includes('too_many_pending')) {
     return new RepoError(
       'too_many_pending',
-      'Too many pending payments right now. Wait for the organiser to confirm or edit an existing one.',
+      'Too many payments are waiting for confirmation. Wait for the organiser or edit an existing one.',
     )
   }
 
   if (lower.includes('payment_not_editable')) {
     return new RepoError(
       'payment_not_editable',
-      'Only pending payments awaiting confirmation can be edited or deleted.',
+      'Only payments still waiting for organiser confirmation can be edited or deleted.',
     )
   }
 
   if (lower.includes('charge_not_found')) {
     return new RepoError(
       'charge_not_found',
-      'That charge could not be found for your account.',
+      'That expense could not be found for your account.',
     )
+  }
+
+  if (lower.includes('not_admin')) {
+    return new RepoError(
+      'not_admin',
+      'Organiser sign-in is required for this action.',
+    )
+  }
+
+  if (lower.includes('guest_not_found')) {
+    return new RepoError('guest_not_found', 'Guest could not be found.')
   }
 
   if (lower.includes('failed to fetch') || lower.includes('network')) {

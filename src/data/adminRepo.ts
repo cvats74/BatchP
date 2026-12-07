@@ -250,6 +250,7 @@ interface ChargeBalanceViewRow {
 
 interface PaymentTableRow {
   id: string
+  batch_id: string | null
   guest_id: string
   charge_id: string | null
   amount: number | string
@@ -368,6 +369,7 @@ function mapPaymentAdminRow(row: PaymentTableRow): AdminPayment {
 
   return {
     id: row.id,
+    batchId: row.batch_id || row.id,
     guestId: row.guest_id,
     guestName: guestName || 'Guest',
     chargeId: row.charge_id ?? null,
@@ -789,7 +791,7 @@ export const adminRepo = {
     const { data, error } = await client
       .from('payments')
       .select(
-        'id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, created_at, updated_at, confirmed_at, guests(name), charges(title)',
+        'id, batch_id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, created_at, updated_at, confirmed_at, guests(name), charges(title)',
       )
       .order('created_at', { ascending: false })
 
@@ -799,30 +801,8 @@ export const adminRepo = {
     return ((data ?? []) as PaymentTableRow[]).map(mapPaymentAdminRow)
   },
 
-  async confirmPaymentAdmin(paymentId: string): Promise<AdminPayment> {
+  async confirmPaymentBatchAdmin(batchId: string): Promise<void> {
     const client = requireSupabase()
-    const now = new Date().toISOString()
-    const { data, error } = await client
-      .from('payments')
-      .update({
-        status: 'confirmed',
-        confirmed_at: now,
-      })
-      .eq('id', paymentId)
-      .select(
-        'id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, created_at, updated_at, confirmed_at, guests(name), charges(title)',
-      )
-      .single()
-
-    if (error || !data) {
-      throw mapRpcError(error, 'Unable to confirm payment.')
-    }
-    return mapPaymentAdminRow(data as PaymentTableRow)
-  },
-
-  async confirmPaymentsBulkAdmin(paymentIds: string[]): Promise<void> {
-    const client = requireSupabase()
-    if (paymentIds.length === 0) return
     const now = new Date().toISOString()
     const { error } = await client
       .from('payments')
@@ -830,82 +810,110 @@ export const adminRepo = {
         status: 'confirmed',
         confirmed_at: now,
       })
-      .in('id', paymentIds)
+      .eq('batch_id', batchId)
+      .eq('status', 'submitted')
+
+    if (error) {
+      throw mapRpcError(error, 'Unable to confirm payment batch.')
+    }
+  },
+
+  async confirmPaymentBatchesBulkAdmin(batchIds: string[]): Promise<void> {
+    const client = requireSupabase()
+    if (batchIds.length === 0) return
+    const now = new Date().toISOString()
+    const { error } = await client
+      .from('payments')
+      .update({
+        status: 'confirmed',
+        confirmed_at: now,
+      })
+      .in('batch_id', batchIds)
+      .eq('status', 'submitted')
 
     if (error) {
       throw mapRpcError(error, 'Unable to bulk confirm payments.')
     }
   },
 
-  async adjustAndConfirmPaymentAdmin(
-    paymentId: string,
-    newAmount: number,
-    originalAmount: number,
-    existingAdminNote = '',
-  ): Promise<AdminPayment> {
+  async adjustAndConfirmBatchAdmin(
+    updates: Array<{
+      id: string
+      amount: number
+      originalAmount: number
+      existingAdminNote?: string
+    }>,
+  ): Promise<void> {
     const client = requireSupabase()
-    const cleanNew = roundMoney(newAmount)
-    if (!Number.isFinite(cleanNew) || cleanNew <= 0 || cleanNew > 1000000) {
-      throw new RepoError(
-        'bad_amount',
-        'Adjusted amount must be between Rs 0.01 and Rs 10,00,000.',
-      )
-    }
-    const auditLine = `Adjusted from ${formatMoney(originalAmount)} to ${formatMoney(cleanNew)}`
-    const combinedNote = existingAdminNote.trim()
-      ? `${existingAdminNote.trim()} · ${auditLine}`
-      : auditLine
+    if (updates.length === 0) return
+    const now = new Date().toISOString()
 
-    const { data, error } = await client
-      .from('payments')
-      .update({
-        amount: cleanNew,
-        status: 'confirmed',
-        admin_note: combinedNote,
-        confirmed_at: new Date().toISOString(),
-      })
-      .eq('id', paymentId)
-      .select(
-        'id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, created_at, updated_at, confirmed_at, guests(name), charges(title)',
-      )
-      .single()
-
-    if (error || !data) {
-      throw mapRpcError(error, 'Unable to adjust and confirm payment.')
+    for (const item of updates) {
+      const cleanNew = roundMoney(item.amount)
+      if (!Number.isFinite(cleanNew) || cleanNew <= 0 || cleanNew > 1000000) {
+        throw new RepoError(
+          'bad_amount',
+          'Adjusted amounts must be between Rs 0.01 and Rs 10,00,000.',
+        )
+      }
     }
-    return mapPaymentAdminRow(data as PaymentTableRow)
+
+    const results = await Promise.all(
+      updates.map((item) => {
+        const cleanNew = roundMoney(item.amount)
+        const changed = cleanNew !== roundMoney(item.originalAmount)
+        const auditLine = changed
+          ? `Adjusted from ${formatMoney(item.originalAmount)} to ${formatMoney(cleanNew)}`
+          : ''
+        const prev = (item.existingAdminNote ?? '').trim()
+        const combinedNote = auditLine
+          ? prev
+            ? `${prev} · ${auditLine}`
+            : auditLine
+          : prev
+
+        return client
+          .from('payments')
+          .update({
+            amount: cleanNew,
+            status: 'confirmed',
+            admin_note: combinedNote,
+            confirmed_at: now,
+          })
+          .eq('id', item.id)
+      }),
+    )
+
+    const failed = results.find((r) => r.error)
+    if (failed?.error) {
+      throw mapRpcError(failed.error, 'Unable to adjust and confirm batch.')
+    }
   },
 
-  async rejectPaymentAdmin(
-    paymentId: string,
+  async rejectPaymentBatchAdmin(
+    batchId: string,
     reason: string,
-  ): Promise<AdminPayment> {
+  ): Promise<void> {
     const client = requireSupabase()
     const cleanReason = reason.trim()
     if (!cleanReason) {
       throw new RepoError('unknown', 'Please provide a rejection reason.')
     }
-    const { data, error } = await client
+    const { error } = await client
       .from('payments')
       .update({
         status: 'rejected',
         admin_note: cleanReason,
       })
-      .eq('id', paymentId)
-      .select(
-        'id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, created_at, updated_at, confirmed_at, guests(name), charges(title)',
-      )
-      .single()
+      .eq('batch_id', batchId)
+      .eq('status', 'submitted')
 
-    if (error || !data) {
+    if (error) {
       throw mapRpcError(error, 'Unable to reject payment.')
     }
-    return mapPaymentAdminRow(data as PaymentTableRow)
   },
 
-  async addCashPaymentAdmin(
-    input: AdminCashPaymentInput,
-  ): Promise<AdminPayment> {
+  async addAdminPayment(input: AdminCashPaymentInput): Promise<void> {
     const client = requireSupabase()
     const cleanAmount = roundMoney(input.amount)
     if (!Number.isFinite(cleanAmount) || cleanAmount <= 0 || cleanAmount > 1000000) {
@@ -914,29 +922,18 @@ export const adminRepo = {
         'Enter an amount between Rs 0.01 and Rs 10,00,000.',
       )
     }
-    const now = new Date().toISOString()
-    const { data, error } = await client
-      .from('payments')
-      .insert({
-        guest_id: input.guestId,
-        charge_id: input.chargeId,
-        amount: cleanAmount,
-        method: input.method ?? 'cash',
-        reference: (input.reference ?? '').trim().slice(0, 40),
-        note: (input.note ?? '').trim(),
-        paid_on: input.paidOn,
-        status: 'confirmed',
-        confirmed_at: now,
-      })
-      .select(
-        'id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, created_at, updated_at, confirmed_at, guests(name), charges(title)',
-      )
-      .single()
+    const { error } = await client.rpc('admin_add_payment', {
+      p_guest_id: input.guestId,
+      p_amount: cleanAmount,
+      p_method: input.method ?? 'cash',
+      p_note: (input.note ?? '').trim().slice(0, 140),
+      p_paid_on: input.paidOn,
+      p_charge_id: input.chargeId || null,
+    })
 
-    if (error || !data) {
-      throw mapRpcError(error, 'Unable to record payment.')
+    if (error) {
+      throw mapRpcError(error, 'Unable to record confirmed payment.')
     }
-    return mapPaymentAdminRow(data as PaymentTableRow)
   },
 
   async allocatePaymentToChargeAdmin(
@@ -949,7 +946,7 @@ export const adminRepo = {
       .update({ charge_id: chargeId })
       .eq('id', paymentId)
       .select(
-        'id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, created_at, updated_at, confirmed_at, guests(name), charges(title)',
+        'id, batch_id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, created_at, updated_at, confirmed_at, guests(name), charges(title)',
       )
       .single()
 

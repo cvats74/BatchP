@@ -32,6 +32,25 @@ export interface UpdatePaymentInput {
   paidOn: string
 }
 
+export interface SubmitPaymentAutoInput {
+  amount: number
+  method: PaymentMethod
+  reference?: string
+  note?: string
+  paidOn: string
+  chargeId?: string | null
+}
+
+export interface UpdatePaymentBatchInput {
+  batchId: string
+  amount: number
+  method: PaymentMethod
+  reference?: string
+  note?: string
+  paidOn: string
+  chargeId?: string | null
+}
+
 export interface UploadPhotoInput {
   guestId: string
   file: File
@@ -56,6 +75,9 @@ export interface TripRepo {
   submitPayment(input: SubmitPaymentInput): Promise<Payment>
   updateMyPayment(input: UpdatePaymentInput): Promise<Payment>
   deleteMyPayment(paymentId: string): Promise<void>
+  submitPaymentAuto(input: SubmitPaymentAutoInput): Promise<Payment[]>
+  updateMyPaymentBatch(input: UpdatePaymentBatchInput): Promise<Payment[]>
+  deleteMyPaymentBatch(batchId: string): Promise<void>
   markChargePaid(chargeId: string): Promise<Charge[]>
   getPolls(): Promise<Poll[]>
   castVote(pollId: string, optionId: string, guestId: string): Promise<Poll[]>

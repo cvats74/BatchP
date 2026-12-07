@@ -342,14 +342,70 @@ async function main() {
             template: 'neon-sign',
             accent: 'cyan',
             copy: {
-              kicker: { mode: 'custom', custom: 'VIP NIGHT', visible: true },
-              name: { mode: 'auto', custom: '', visible: true },
-              title: { mode: 'auto', custom: '', visible: true },
-              tagline: { mode: 'auto', custom: '', visible: true },
-              date: { mode: 'auto', custom: '', visible: true },
-              location: { mode: 'auto', custom: '', visible: false },
-              footer: { mode: 'auto', custom: '', visible: true },
-              cta: { mode: 'auto', custom: '', visible: true },
+              kicker: {
+                mode: 'custom',
+                custom: 'VIP NIGHT',
+                visible: true,
+                zone: 'upper',
+                align: 'right',
+                size: 'l',
+              },
+              name: {
+                mode: 'auto',
+                custom: '',
+                visible: true,
+                zone: 'middle',
+                align: 'center',
+                size: 'l',
+              },
+              title: {
+                mode: 'auto',
+                custom: '',
+                visible: true,
+                zone: 'middle',
+                align: 'center',
+                size: 'm',
+              },
+              tagline: {
+                mode: 'auto',
+                custom: '',
+                visible: true,
+                zone: 'middle',
+                align: 'center',
+                size: 'm',
+              },
+              date: {
+                mode: 'auto',
+                custom: '',
+                visible: true,
+                zone: 'middle',
+                align: 'center',
+                size: 'm',
+              },
+              location: {
+                mode: 'auto',
+                custom: '',
+                visible: false,
+                zone: 'top',
+                align: 'center',
+                size: 'm',
+              },
+              footer: {
+                mode: 'auto',
+                custom: '',
+                visible: true,
+                zone: 'bottom',
+                align: 'center',
+                size: 'm',
+              },
+              cta: {
+                mode: 'auto',
+                custom: '',
+                visible: true,
+                zone: 'bottom',
+                align: 'left',
+                size: 's',
+              },
             },
             path: '',
             focalX: 50,
@@ -369,6 +425,12 @@ async function main() {
           val?.poster?.template === 'neon-sign' &&
           val?.poster?.accent === 'cyan' &&
           val?.poster?.copy?.kicker?.custom === 'VIP NIGHT' &&
+          val?.poster?.copy?.kicker?.zone === 'upper' &&
+          val?.poster?.copy?.kicker?.align === 'right' &&
+          val?.poster?.copy?.kicker?.size === 'l' &&
+          val?.poster?.copy?.cta?.zone === 'bottom' &&
+          val?.poster?.copy?.cta?.align === 'left' &&
+          val?.poster?.copy?.cta?.size === 's' &&
           val?.poster?.copy?.location?.visible === false,
       },
       {
@@ -657,7 +719,7 @@ async function main() {
       )
     }
 
-    // Payments v2 end-to-end + RLS isolation check using isolated disposable guests
+    // Payments v3 batch split end-to-end + RLS isolation check using isolated disposable guests
     const suffix = randomUUID().replace(/-/g, '').slice(0, 5).toUpperCase()
     const codeA = `SMKA${suffix.slice(0, 4)}`
     const codeB = `SMKB${suffix.slice(0, 4)}`
@@ -677,7 +739,7 @@ async function main() {
       .select('id')
       .single()
     if (gaErr || !guestARow?.id) {
-      fail('payments_v2.setup_guest_a', gaErr?.message ?? 'No row')
+      fail('payments_v3.setup_guest_a', gaErr?.message ?? 'No row')
     } else {
       testGuestAId = guestARow.id
     }
@@ -697,233 +759,325 @@ async function main() {
       .select('id')
       .single()
     if (gbErr || !guestBRow?.id) {
-      fail('payments_v2.setup_guest_b', gbErr?.message ?? 'No row')
+      fail('payments_v3.setup_guest_b', gbErr?.message ?? 'No row')
     } else {
       testGuestBId = guestBRow.id
     }
 
     if (testGuestAId && testGuestBId) {
-      const { data: chRow, error: chErr } = await adminClient
+      const { data: chRows, error: chErr } = await adminClient
         .from('charges')
-        .insert({
-          guest_id: testGuestAId,
-          title: '__smoke_pay_charge__',
-          amount: 1000,
-          currency: 'INR',
-          admin_note: 'smoke v2',
-        })
-        .select('id')
-        .single()
+        .insert([
+          {
+            guest_id: testGuestAId,
+            title: '__smoke_villa__',
+            amount: 600,
+            currency: 'INR',
+            due_date: '2026-12-05',
+            admin_note: 'smoke v3',
+          },
+          {
+            guest_id: testGuestAId,
+            title: '__smoke_food__',
+            amount: 500,
+            currency: 'INR',
+            due_date: '2026-12-08',
+            admin_note: 'smoke v3',
+          },
+        ])
+        .select('id, title')
 
-      if (chErr || !chRow?.id) {
-        fail('payments_v2.setup_charge', chErr?.message ?? 'No charge')
+      const chVillaId =
+        chRows?.find((r) => r.title === '__smoke_villa__')?.id ?? null
+      const chFoodId =
+        chRows?.find((r) => r.title === '__smoke_food__')?.id ?? null
+
+      if (chErr || !chVillaId || !chFoodId) {
+        fail('payments_v3.setup_charges', chErr?.message ?? 'Missing charges')
       } else {
-        testPayChargeId = chRow.id
-      }
+        testPayChargeId = chVillaId
 
-      // Unclaimed anon cannot read payments or charge_balances
-      const { data: anonPayRows } = await anonClient
-        .from('payments')
-        .select('id')
-      const { data: anonCbRows } = await anonClient
-        .from('charge_balances')
-        .select('id')
-      const { error: anonSubmitErr } = await anonClient.rpc('submit_payment', {
-        p_charge_id: testPayChargeId,
-        p_amount: 100,
-        p_method: 'upi',
-        p_reference: 'ANON',
-        p_note: '',
-        p_paid_on: '2026-12-07',
-      })
-
-      if (
-        Array.isArray(anonPayRows) &&
-        anonPayRows.length === 0 &&
-        Array.isArray(anonCbRows) &&
-        anonCbRows.length === 0 &&
-        anonSubmitErr
-      ) {
-        pass('payments_v2.anon_blocked', 'unclaimed reads [] & submit blocked')
-      } else {
-        fail(
-          'payments_v2.anon_blocked',
-          'Unclaimed anon accessed payments/charge_balances or submitted payment',
+        // Unclaimed anon cannot read payments/charge_balances or call submit_payment_auto / admin_add_payment
+        const { data: anonPayRows } = await anonClient
+          .from('payments')
+          .select('id')
+        const { data: anonCbRows } = await anonClient
+          .from('charge_balances')
+          .select('id')
+        const { error: anonAutoErr } = await anonClient.rpc(
+          'submit_payment_auto',
+          {
+            p_amount: 100,
+            p_method: 'upi',
+            p_reference: 'ANON',
+            p_note: '',
+            p_paid_on: '2026-12-07',
+            p_charge_id: chVillaId,
+          },
         )
-      }
+        const { error: anonAdmAddErr } = await anonClient.rpc(
+          'admin_add_payment',
+          {
+            p_guest_id: testGuestAId,
+            p_amount: 100,
+            p_method: 'cash',
+            p_note: 'anon',
+            p_paid_on: '2026-12-07',
+            p_charge_id: null,
+          },
+        )
 
-      if (testPayChargeId) {
+        if (
+          Array.isArray(anonPayRows) &&
+          anonPayRows.length === 0 &&
+          Array.isArray(anonCbRows) &&
+          anonCbRows.length === 0 &&
+          anonAutoErr &&
+          anonAdmAddErr
+        ) {
+          pass(
+            'payments_v3.anon_blocked',
+            'unclaimed reads [], submit_payment_auto & admin_add_payment blocked',
+          )
+        } else {
+          fail(
+            'payments_v3.anon_blocked',
+            'Unclaimed anon accessed payments or called RPCs',
+          )
+        }
+
         const guestAClient = makeClient()
         await guestAClient.auth.signInAnonymously()
         const { error: claimAErr } = await guestAClient.rpc('claim_guest', {
           p_code: codeA,
         })
+
         if (claimAErr) {
-          fail('payments_v2.claim_a', claimAErr.message)
+          fail('payments_v3.claim_a', claimAErr.message)
         } else {
-          // Submit partial payment (400)
-          const { error: sub1Err } = await guestAClient.rpc('submit_payment', {
-            p_charge_id: testPayChargeId,
-            p_amount: 400,
-            p_method: 'upi',
-            p_reference: 'UTR-SMOKE-1',
-            p_note: 'partial 1',
-            p_paid_on: '2026-12-07',
-          })
-          const { data: aPayList1 } = await guestAClient
-            .from('payments')
-            .select('id, amount, status')
-            .eq('charge_id', testPayChargeId)
+          // 1. Submit split payment (800 across 600 Villa + 200 Food)
+          const { data: autoRows, error: autoErr } = await guestAClient.rpc(
+            'submit_payment_auto',
+            {
+              p_amount: 800,
+              p_method: 'upi',
+              p_reference: 'UTR-AUTO-1',
+              p_note: 'split 800',
+              p_paid_on: '2026-12-07',
+              p_charge_id: null,
+            },
+          )
 
-          const pay1 = aPayList1?.[0]
-          if (sub1Err || !pay1 || Number(pay1.amount) !== 400) {
-            fail('payments_v2.submit_partial', sub1Err?.message ?? 'missing row')
+          const batch1Id = Array.isArray(autoRows)
+            ? autoRows[0]?.batch_id
+            : autoRows?.batch_id
+          const autoArr = Array.isArray(autoRows) ? autoRows : [autoRows]
+          const villaRow1 = autoArr.find((r) => r?.charge_id === chVillaId)
+          const foodRow1 = autoArr.find((r) => r?.charge_id === chFoodId)
+
+          if (
+            autoErr ||
+            !batch1Id ||
+            Number(villaRow1?.amount) !== 600 ||
+            Number(foodRow1?.amount) !== 200
+          ) {
+            fail(
+              'payments_v3.submit_payment_auto',
+              autoErr?.message ?? JSON.stringify(autoRows),
+            )
           } else {
-            pass('payments_v2.submit_partial', `id=${pay1.id} amt=400`)
+            pass(
+              'payments_v3.submit_payment_auto',
+              `batch=${batch1Id} split 600+200`,
+            )
 
-            // Update pending payment to 450
-            const { error: updErr } = await guestAClient.rpc(
-              'update_my_payment',
+            // 2. Edit batch to 1200 prioritising Food first -> 500 Food + 600 Villa + 100 Extra (charge_id null)
+            const { data: updRows, error: updErr } = await guestAClient.rpc(
+              'update_my_payment_batch',
               {
-                p_payment_id: pay1.id,
-                p_amount: 450,
+                p_batch_id: batch1Id,
+                p_amount: 1200,
                 p_method: 'upi',
-                p_reference: 'UTR-SMOKE-2',
-                p_note: 'updated 450',
+                p_reference: 'UTR-AUTO-2',
+                p_note: 'resplit 1200',
                 p_paid_on: '2026-12-07',
+                p_charge_id: chFoodId,
               },
             )
-            const { data: cbAfterUpd } = await guestAClient
-              .from('charge_balances')
-              .select('confirmed_amount, pending_amount')
-              .eq('id', testPayChargeId)
-              .single()
+            const updArr = Array.isArray(updRows) ? updRows : []
+            const uFood = updArr.find((r) => r.charge_id === chFoodId)
+            const uVilla = updArr.find((r) => r.charge_id === chVillaId)
+            const uExtra = updArr.find((r) => r.charge_id === null)
 
             if (
               updErr ||
-              Number(cbAfterUpd?.pending_amount) !== 450 ||
-              Number(cbAfterUpd?.confirmed_amount) !== 0
+              Number(uFood?.amount) !== 500 ||
+              Number(uVilla?.amount) !== 600 ||
+              Number(uExtra?.amount) !== 100
             ) {
               fail(
-                'payments_v2.update_my_payment',
-                updErr?.message ?? JSON.stringify(cbAfterUpd),
+                'payments_v3.update_my_payment_batch',
+                updErr?.message ?? JSON.stringify(updRows),
               )
             } else {
-              pass('payments_v2.update_my_payment', 'pending_amount=450')
+              pass(
+                'payments_v3.update_my_payment_batch',
+                're-split 500 Food + 600 Villa + 100 Extra',
+              )
             }
 
-            // Admin confirm payment & verify charge_balances math
+            // 3. Submit a second batch (150) & delete it via delete_my_payment_batch
+            const { data: batch2Rows, error: b2Err } = await guestAClient.rpc(
+              'submit_payment_auto',
+              {
+                p_amount: 150,
+                p_method: 'cash',
+                p_reference: '',
+                p_note: 'to delete',
+                p_paid_on: '2026-12-07',
+                p_charge_id: null,
+              },
+            )
+            const batch2Id = Array.isArray(batch2Rows)
+              ? batch2Rows[0]?.batch_id
+              : null
+            if (b2Err || !batch2Id) {
+              fail('payments_v3.submit_batch_2', b2Err?.message ?? 'missing')
+            } else {
+              const { error: delBErr } = await guestAClient.rpc(
+                'delete_my_payment_batch',
+                { p_batch_id: batch2Id },
+              )
+              const { data: remCheck } = await guestAClient
+                .from('payments')
+                .select('id')
+                .eq('batch_id', batch2Id)
+              if (delBErr || (remCheck && remCheck.length > 0)) {
+                fail(
+                  'payments_v3.delete_my_payment_batch',
+                  delBErr?.message ?? 'Batch rows remained',
+                )
+              } else {
+                pass('payments_v3.delete_my_payment_batch', 'batch deleted')
+              }
+            }
+
+            // 4. Admin confirms batch1 & verifies confirmed state + blocked guest edit
             const { error: confErr } = await adminClient
               .from('payments')
               .update({
                 status: 'confirmed',
                 confirmed_at: new Date().toISOString(),
               })
-              .eq('id', pay1.id)
+              .eq('batch_id', batch1Id)
+              .eq('status', 'submitted')
 
-            const { data: cbAfterConf } = await adminClient
+            const { data: cbVilla } = await adminClient
               .from('charge_balances')
-              .select('confirmed_amount, pending_amount, status')
-              .eq('id', testPayChargeId)
+              .select('confirmed_amount, status')
+              .eq('id', chVillaId)
               .single()
+
+            const { error: editConfirmedErr } = await guestAClient.rpc(
+              'delete_my_payment_batch',
+              { p_batch_id: batch1Id },
+            )
 
             if (
               confErr ||
-              Number(cbAfterConf?.confirmed_amount) !== 450 ||
-              Number(cbAfterConf?.pending_amount) !== 0
+              Number(cbVilla?.confirmed_amount) !== 600 ||
+              !editConfirmedErr
             ) {
               fail(
-                'payments_v2.admin_confirm',
-                confErr?.message ?? JSON.stringify(cbAfterConf),
+                'payments_v3.admin_confirm_batch',
+                confErr?.message ?? JSON.stringify(cbVilla),
               )
             } else {
               pass(
-                'payments_v2.admin_confirm',
-                `confirmed_amount=450, status=${cbAfterConf?.status}`,
+                'payments_v3.admin_confirm_batch',
+                `confirmed batch=${batch1Id}, guest delete blocked`,
               )
             }
 
-            // Submit a second pending payment & delete it
-            const { error: sub2Err } = await guestAClient.rpc('submit_payment', {
-              p_charge_id: testPayChargeId,
-              p_amount: 200,
-              p_method: 'cash',
-              p_reference: '',
-              p_note: 'to delete',
-              p_paid_on: '2026-12-07',
-            })
-            const { data: pay2Rows } = await guestAClient
+            // 5. Admin calls admin_add_payment for Guest A -> immediately confirmed
+            const { error: admAddErr } = await adminClient.rpc(
+              'admin_add_payment',
+              {
+                p_guest_id: testGuestAId,
+                p_amount: 250,
+                p_method: 'cash',
+                p_note: 'smoke cash',
+                p_paid_on: '2026-12-07',
+                p_charge_id: null,
+              },
+            )
+            const { data: admCashRows } = await adminClient
               .from('payments')
-              .select('id, status')
-              .eq('charge_id', testPayChargeId)
-              .eq('status', 'submitted')
-
-            const pay2 = pay2Rows?.[0]
-            if (sub2Err || !pay2) {
-              fail('payments_v2.submit_for_delete', sub2Err?.message ?? 'missing')
-            } else {
-              const { error: delPayErr } = await guestAClient.rpc(
-                'delete_my_payment',
-                { p_payment_id: pay2.id },
+              .select('amount, status')
+              .eq('guest_id', testGuestAId)
+              .eq('note', 'smoke cash')
+            if (
+              admAddErr ||
+              !admCashRows?.[0] ||
+              admCashRows[0].status !== 'confirmed' ||
+              Number(admCashRows[0].amount) !== 250
+            ) {
+              fail(
+                'payments_v3.admin_add_payment',
+                admAddErr?.message ?? JSON.stringify(admCashRows),
               )
-              const { data: cbAfterDel } = await guestAClient
-                .from('charge_balances')
-                .select('confirmed_amount, pending_amount')
-                .eq('id', testPayChargeId)
-                .single()
-
-              if (
-                delPayErr ||
-                Number(cbAfterDel?.confirmed_amount) !== 450 ||
-                Number(cbAfterDel?.pending_amount) !== 0
-              ) {
-                fail(
-                  'payments_v2.delete_my_payment',
-                  delPayErr?.message ?? JSON.stringify(cbAfterDel),
-                )
-              } else {
-                pass('payments_v2.delete_my_payment', 'pending_amount back to 0')
-              }
+            } else {
+              pass(
+                'payments_v3.admin_add_payment',
+                'inserted 250 cash immediately confirmed',
+              )
             }
 
-            // Guest B isolation check
+            // 6. Guest B isolation check (cannot read or modify Guest A batch, cannot call admin_add_payment)
             const guestBClient = makeClient()
             await guestBClient.auth.signInAnonymously()
             await guestBClient.rpc('claim_guest', { p_code: codeB })
             const { data: bPayRows } = await guestBClient
               .from('payments')
               .select('id')
-              .eq('id', pay1.id)
-            const { data: bCbRows } = await guestBClient
-              .from('charge_balances')
-              .select('id')
-              .eq('id', testPayChargeId)
-            const { error: bUpdErr } = await guestBClient.rpc(
-              'update_my_payment',
+              .eq('batch_id', batch1Id)
+            const { error: bUpdBatchErr } = await guestBClient.rpc(
+              'update_my_payment_batch',
               {
-                p_payment_id: pay1.id,
-                p_amount: 1,
+                p_batch_id: batch1Id,
+                p_amount: 10,
                 p_method: 'upi',
                 p_reference: '',
                 p_note: '',
                 p_paid_on: '2026-12-07',
+                p_charge_id: null,
+              },
+            )
+            const { error: bAdminAddErr } = await guestBClient.rpc(
+              'admin_add_payment',
+              {
+                p_guest_id: testGuestAId,
+                p_amount: 50,
+                p_method: 'cash',
+                p_note: 'hack',
+                p_paid_on: '2026-12-07',
+                p_charge_id: null,
               },
             )
             if (
               Array.isArray(bPayRows) &&
               bPayRows.length === 0 &&
-              Array.isArray(bCbRows) &&
-              bCbRows.length === 0 &&
-              bUpdErr
+              bUpdBatchErr &&
+              bAdminAddErr
             ) {
               pass(
-                'payments_v2.cross_guest_isolation',
-                'guest B cannot read or modify guest A payments/balances',
+                'payments_v3.cross_guest_isolation',
+                'guest B cannot read/edit guest A batch or call admin_add_payment',
               )
             } else {
               fail(
-                'payments_v2.cross_guest_isolation',
-                'Guest B accessed or modified Guest A data',
+                'payments_v3.cross_guest_isolation',
+                'Guest B accessed/modified Guest A batch or ran admin_add_payment',
               )
             }
           }

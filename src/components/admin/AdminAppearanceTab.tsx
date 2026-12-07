@@ -1,16 +1,18 @@
 import {
+  AlertTriangle,
   Crosshair,
   Eye,
   EyeOff,
   ImagePlus,
   Loader2,
+  Move,
   Replace,
   RotateCcw,
   Save,
   Sparkles,
   Trash2,
 } from 'lucide-react'
-import { useRef, useState, type ChangeEvent, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type MouseEvent } from 'react'
 import {
   useToast,
   useTripSettings,
@@ -19,22 +21,31 @@ import {
   type CoverSlotKey,
   type ImagePlacement,
   type PosterAccent,
+  type PosterAlign,
   type PosterCopyKey,
   type PosterMode,
   type PosterTemplateId,
+  type PosterTextSize,
+  type PosterZone,
 } from '../../data'
 import { adminRepo } from '../../data/adminRepo'
 import { mapRpcError } from '../../lib/errors'
 import {
   POSTER_ACCENT_PALETTES,
+  POSTER_ALIGN_LABELS,
   POSTER_COPY_FIELD_LABELS,
   POSTER_TEMPLATE_META,
+  POSTER_ZONE_LABELS,
   getAutoPosterLine,
 } from '../../lib/posterCopy'
 import {
   POSTER_ACCENTS,
+  POSTER_ALIGNS,
   POSTER_COPY_KEYS,
+  POSTER_TEXT_SIZES,
+  POSTER_ZONES,
   createDefaultPosterAppearance,
+  resetPosterCopyLayout,
   resolveCoverUrl,
 } from '../../lib/siteConfig'
 import { useText } from '../../lib/texts'
@@ -274,13 +285,83 @@ export function AdminAppearanceTab({
   const [busySlot, setBusySlot] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [suggestedNote, setSuggestedNote] = useState<Record<string, string>>({})
+  const [previewVariant, setPreviewVariant] = useState<'intro' | 'hero'>('intro')
+  const [openPositionKey, setOpenPositionKey] = useState<PosterCopyKey | null>(
+    null,
+  )
+  const [overlaps, setOverlaps] = useState<
+    Partial<Record<PosterCopyKey, PosterCopyKey[]>>
+  >({})
 
+  const previewContainerRef = useRef<HTMLDivElement | null>(null)
   const posterFileRef = useRef<HTMLInputElement | null>(null)
   const coverFileRefs = useRef<Record<string, HTMLInputElement | null>>({})
   const replaceTargetRef = useRef<{
     slot: CoverSlotKey
     index: number | null
   } | null>(null)
+
+  useEffect(() => {
+    const container = previewContainerRef.current
+    if (!container || draft.poster.mode === 'full') {
+      const raf = requestAnimationFrame(() => setOverlaps({}))
+      return () => cancelAnimationFrame(raf)
+    }
+
+    const measure = () => {
+      const nodes = Array.from(
+        container.querySelectorAll<HTMLElement>('[data-poster-line]'),
+      )
+      const boxes: { key: PosterCopyKey; rect: DOMRect }[] = []
+      for (const el of nodes) {
+        const key = el.dataset.posterLine as PosterCopyKey | undefined
+        if (!key) continue
+        const rect = el.getBoundingClientRect()
+        if (rect.width <= 0 || rect.height <= 0) continue
+        boxes.push({ key, rect })
+      }
+      const next: Partial<Record<PosterCopyKey, PosterCopyKey[]>> = {}
+      for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i]
+          const b = boxes[j]
+          const intersects =
+            a.rect.left < b.rect.right - 2 &&
+            a.rect.right > b.rect.left + 2 &&
+            a.rect.top < b.rect.bottom - 2 &&
+            a.rect.bottom > b.rect.top + 2
+          if (intersects) {
+            next[a.key] = [...(next[a.key] ?? []), b.key]
+            next[b.key] = [...(next[b.key] ?? []), a.key]
+          }
+        }
+      }
+      setOverlaps(next)
+    }
+
+    let raf = requestAnimationFrame(measure)
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            cancelAnimationFrame(raf)
+            raf = requestAnimationFrame(measure)
+          })
+        : null
+    ro?.observe(container)
+
+    return () => {
+      cancelAnimationFrame(raf)
+      ro?.disconnect()
+    }
+  }, [
+    draft.poster,
+    previewVariant,
+    settings,
+    homeTagline,
+    posterSubtitle,
+    inviteLabel,
+    swipePrompt,
+  ])
 
   const persistAppearance = async (
     next: AppearanceSettings,
@@ -556,6 +637,17 @@ export function AdminAppearanceTab({
     showToast('Poster template & copy reset (save changes to publish).', 'info')
   }
 
+  const handleResetTextLayout = () => {
+    setDraft((prev) => ({
+      ...prev,
+      poster: {
+        ...prev.poster,
+        copy: resetPosterCopyLayout(prev.poster.copy),
+      },
+    }))
+    showToast('Text layout reset to defaults (save changes to publish).', 'info')
+  }
+
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -754,7 +846,29 @@ export function AdminAppearanceTab({
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[310px_1fr]">
           {/* Phone preview */}
           <div className="mx-auto w-full max-w-[310px] self-start rounded-[28px] border border-white/15 bg-[#0B1026] p-2.5">
+            <div className="mb-2 flex items-center justify-between gap-2 px-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                Preview
+              </span>
+              <div className="inline-flex rounded-xl border border-white/12 bg-[#11162B] p-0.5">
+                {(['intro', 'hero'] as const).map((ctx) => (
+                  <button
+                    key={ctx}
+                    type="button"
+                    onClick={() => setPreviewVariant(ctx)}
+                    className={`min-h-[36px] rounded-lg px-2.5 text-xs font-medium capitalize transition-colors ${
+                      previewVariant === ctx
+                        ? 'bg-cyan text-[#0B1026]'
+                        : 'text-muted hover:text-ivory'
+                    }`}
+                  >
+                    {ctx === 'intro' ? 'Intro' : 'Home'}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div
+              ref={previewContainerRef}
               onClick={handlePosterFocalTap}
               className={`relative overflow-hidden rounded-[22px] ${
                 draft.poster.mode !== 'generated' && posterUrl
@@ -762,7 +876,11 @@ export function AdminAppearanceTab({
                   : ''
               }`}
             >
-              <Poster variant="hero" overridePoster={draft.poster} />
+              <Poster
+                variant={previewVariant}
+                preview={previewVariant === 'intro'}
+                overridePoster={draft.poster}
+              />
               {draft.poster.mode !== 'generated' && posterUrl && (
                 <span
                   aria-hidden="true"
@@ -776,6 +894,12 @@ export function AdminAppearanceTab({
                 </span>
               )}
             </div>
+            {Object.keys(overlaps).length > 0 && draft.poster.mode !== 'full' && (
+              <p className="mt-2 flex items-center gap-1.5 px-1 text-xs text-amber-300">
+                <AlertTriangle size={13} className="shrink-0" />
+                <span>Some lines overlap in this preview.</span>
+              </p>
+            )}
           </div>
 
           {/* Controls */}
@@ -832,9 +956,19 @@ export function AdminAppearanceTab({
             {/* Poster Text Field List */}
             {draft.poster.mode !== 'full' && (
               <div className="space-y-2 rounded-xl border border-white/10 bg-[#0B1026] p-3.5">
-                <p className="text-xs font-semibold uppercase tracking-wider text-muted">
-                  Poster text lines
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted">
+                    Poster text lines
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleResetTextLayout}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-white/15 px-3 text-xs font-medium text-ivory/85 hover:bg-white/[0.06]"
+                  >
+                    <RotateCcw size={13} />
+                    Reset text layout
+                  </button>
+                </div>
 
                 <div className="space-y-2.5">
                   {POSTER_COPY_KEYS.map((key) => {
@@ -845,6 +979,21 @@ export function AdminAppearanceTab({
                       settings,
                       autoFallbacks,
                     )
+                    const positionOpen = openPositionKey === key
+                    const collidingKeys = overlaps[key] ?? []
+                    const collidingLabels = collidingKeys.map(
+                      (otherKey) => POSTER_COPY_FIELD_LABELS[otherKey].label,
+                    )
+                    const sizeLabelMap: Record<PosterTextSize, string> = {
+                      s: 'Small',
+                      m: 'Medium',
+                      l: 'Large',
+                    }
+                    const alignShortMap: Record<PosterAlign, string> = {
+                      left: 'L',
+                      center: 'C',
+                      right: 'R',
+                    }
 
                     return (
                       <div
@@ -856,18 +1005,31 @@ export function AdminAppearanceTab({
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-ivory">
-                            {meta.label}
-                          </span>
+                          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                            <span className="text-xs font-semibold text-ivory">
+                              {meta.label}
+                            </span>
+                            <span className="rounded-md border border-white/10 bg-[#0B1026] px-1.5 py-0.5 text-[11px] text-muted">
+                              {POSTER_ZONE_LABELS[fieldCfg.zone]} ·{' '}
+                              {POSTER_ALIGN_LABELS[fieldCfg.align]} ·{' '}
+                              {fieldCfg.size.toUpperCase()}
+                            </span>
+                            {collidingLabels.length > 0 && (
+                              <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/40 bg-amber-400/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-200">
+                                <AlertTriangle size={11} />
+                                Overlaps with {collidingLabels.join(', ')}
+                              </span>
+                            )}
+                          </div>
 
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <div className="inline-flex rounded-lg border border-white/12 bg-[#0B1026] p-0.5">
                               <button
                                 type="button"
                                 onClick={() =>
                                   handleUpdateCopyField(key, { mode: 'auto' })
                                 }
-                                className={`min-h-[34px] rounded-md px-2.5 text-xs font-medium ${
+                                className={`min-h-[44px] rounded-md px-2.5 text-xs font-medium ${
                                   fieldCfg.mode === 'auto'
                                     ? 'bg-cyan text-[#0B1026]'
                                     : 'text-muted hover:text-ivory'
@@ -883,7 +1045,7 @@ export function AdminAppearanceTab({
                                     custom: fieldCfg.custom || autoPreview,
                                   })
                                 }
-                                className={`min-h-[34px] rounded-md px-2.5 text-xs font-medium ${
+                                className={`min-h-[44px] rounded-md px-2.5 text-xs font-medium ${
                                   fieldCfg.mode === 'custom'
                                     ? 'bg-cyan text-[#0B1026]'
                                     : 'text-muted hover:text-ivory'
@@ -895,6 +1057,24 @@ export function AdminAppearanceTab({
 
                             <button
                               type="button"
+                              aria-expanded={positionOpen}
+                              onClick={() =>
+                                setOpenPositionKey((prev) =>
+                                  prev === key ? null : key,
+                                )
+                              }
+                              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+                                positionOpen
+                                  ? 'border-cyan/60 bg-cyan/15 text-cyan'
+                                  : 'border-white/15 bg-[#0B1026] text-ivory/85 hover:bg-white/[0.06]'
+                              }`}
+                            >
+                              <Move size={13} />
+                              Position
+                            </button>
+
+                            <button
+                              type="button"
                               aria-label={`${fieldCfg.visible ? 'Hide' : 'Show'} ${meta.label}`}
                               aria-pressed={fieldCfg.visible}
                               onClick={() =>
@@ -902,20 +1082,96 @@ export function AdminAppearanceTab({
                                   visible: !fieldCfg.visible,
                                 })
                               }
-                              className={`flex h-9 w-9 items-center justify-center rounded-lg border transition-colors ${
+                              className={`flex h-11 w-11 items-center justify-center rounded-lg border transition-colors ${
                                 fieldCfg.visible
                                   ? 'border-teal/45 bg-teal/15 text-teal'
                                   : 'border-white/15 bg-[#0B1026] text-muted'
                               }`}
                             >
                               {fieldCfg.visible ? (
-                                <Eye size={14} />
+                                <Eye size={15} />
                               ) : (
-                                <EyeOff size={14} />
+                                <EyeOff size={15} />
                               )}
                             </button>
                           </div>
                         </div>
+
+                        {positionOpen && (
+                          <div className="space-y-2.5 rounded-lg border border-white/10 bg-[#0B1026] p-2.5">
+                            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                              Placement grid (Zone × Align)
+                            </p>
+                            <div className="space-y-1.5">
+                              {POSTER_ZONES.map((zoneOpt: PosterZone) => (
+                                <div
+                                  key={zoneOpt}
+                                  className="grid grid-cols-[54px_repeat(3,minmax(0,1fr))] items-center gap-1.5"
+                                >
+                                  <span className="truncate text-[11px] font-medium text-muted">
+                                    {POSTER_ZONE_LABELS[zoneOpt]}
+                                  </span>
+                                  {POSTER_ALIGNS.map((alignOpt: PosterAlign) => {
+                                    const active =
+                                      fieldCfg.zone === zoneOpt &&
+                                      fieldCfg.align === alignOpt
+                                    return (
+                                      <button
+                                        key={alignOpt}
+                                        type="button"
+                                        aria-label={`${meta.label}: ${POSTER_ZONE_LABELS[zoneOpt]} ${POSTER_ALIGN_LABELS[alignOpt]}`}
+                                        aria-pressed={active}
+                                        onClick={() =>
+                                          handleUpdateCopyField(key, {
+                                            zone: zoneOpt,
+                                            align: alignOpt,
+                                          })
+                                        }
+                                        className={`min-h-[44px] rounded-lg border text-xs font-semibold transition-colors ${
+                                          active
+                                            ? 'border-cyan bg-cyan/20 text-cyan'
+                                            : 'border-white/10 bg-[#11162B] text-muted hover:text-ivory'
+                                        }`}
+                                      >
+                                        {alignShortMap[alignOpt]}
+                                      </button>
+                                    )
+                                  })}
+                                </div>
+                              ))}
+                            </div>
+
+                            <div className="space-y-1">
+                              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                                Text size
+                              </p>
+                              <div className="grid grid-cols-3 gap-1.5">
+                                {POSTER_TEXT_SIZES.map((szOpt) => {
+                                  const active = fieldCfg.size === szOpt
+                                  return (
+                                    <button
+                                      key={szOpt}
+                                      type="button"
+                                      aria-pressed={active}
+                                      onClick={() =>
+                                        handleUpdateCopyField(key, {
+                                          size: szOpt,
+                                        })
+                                      }
+                                      className={`min-h-[44px] rounded-lg border text-xs font-medium transition-colors ${
+                                        active
+                                          ? 'border-cyan bg-cyan/20 text-cyan'
+                                          : 'border-white/10 bg-[#11162B] text-muted hover:text-ivory'
+                                      }`}
+                                    >
+                                      {sizeLabelMap[szOpt]}
+                                    </button>
+                                  )
+                                })}
+                              </div>
+                            </div>
+                          </div>
+                        )}
 
                         {fieldCfg.mode === 'auto' ? (
                           <p className="truncate text-xs text-muted">

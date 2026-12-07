@@ -21,8 +21,10 @@ export {
 } from './tripSettingsContext'
 export type { TripSettingsContextValue } from './tripSettingsContext'
 export type {
+  SubmitPaymentAutoInput,
   SubmitPaymentInput,
   TripRepo,
+  UpdatePaymentBatchInput,
   UpdatePaymentInput,
   UploadPhotoInput,
 } from './repo'
@@ -61,12 +63,15 @@ export type {
   Poll,
   PollOption,
   PosterAccent,
+  PosterAlign,
   PosterAppearance,
   PosterCopyField,
   PosterCopyKey,
   PosterCopySettings,
   PosterMode,
   PosterTemplateId,
+  PosterTextSize,
+  PosterZone,
   RsvpStatus,
   ScheduleIcon,
   ScheduleItem,

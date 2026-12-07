@@ -168,7 +168,7 @@ async function main() {
 
     const { data: ownPayments, error: ownPaymentsErr } = await supabase
       .from('payments')
-      .select('id, charge_id, amount, method, status, paid_on')
+      .select('id, batch_id, charge_id, amount, method, status, paid_on')
     if (ownPaymentsErr) {
       fail('payments select (claimed)', ownPaymentsErr.message)
     } else if (!Array.isArray(ownPayments)) {

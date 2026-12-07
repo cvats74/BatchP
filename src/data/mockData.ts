@@ -163,6 +163,7 @@ export function buildInitialPayments(): Payment[] {
     if (!isGroom) {
       payments.push({
         id: `pay-${guest.id}-villa`,
+        batchId: `batch-${guest.id}-villa`,
         guestId: guest.id,
         chargeId: `chg-${guest.id}-villa`,
         amount: 9500,
@@ -181,6 +182,7 @@ export function buildInitialPayments(): Payment[] {
     if (isOrganiser) {
       payments.push({
         id: `pay-${guest.id}-supplies`,
+        batchId: `batch-${guest.id}-supplies`,
         guestId: guest.id,
         chargeId: `chg-${guest.id}-supplies`,
         amount: 4200,
@@ -196,6 +198,7 @@ export function buildInitialPayments(): Payment[] {
       })
       payments.push({
         id: `pay-${guest.id}-convoy`,
+        batchId: `batch-${guest.id}-convoy`,
         guestId: guest.id,
         chargeId: `chg-${guest.id}-convoy`,
         amount: 2500,
@@ -212,6 +215,7 @@ export function buildInitialPayments(): Payment[] {
     } else if (guest.id === 'guest-3' || guest.id === 'guest-4') {
       payments.push({
         id: `pay-${guest.id}-supplies`,
+        batchId: `batch-${guest.id}-supplies`,
         guestId: guest.id,
         chargeId: `chg-${guest.id}-supplies`,
         amount: 2100,

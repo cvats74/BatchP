@@ -8,12 +8,15 @@ import type {
   ImagePlacement,
   LayoutSettings,
   PosterAccent,
+  PosterAlign,
   PosterAppearance,
   PosterCopyField,
   PosterCopyKey,
   PosterCopySettings,
   PosterMode,
   PosterTemplateId,
+  PosterTextSize,
+  PosterZone,
   SiteConfig,
   TextOverrides,
 } from '../data/types'
@@ -118,14 +121,40 @@ export const HOME_TILE_LABELS: Record<
 
 export const POSTER_COPY_KEYS: PosterCopyKey[] = [
   'kicker',
+  'location',
   'name',
   'title',
   'tagline',
   'date',
-  'location',
   'footer',
   'cta',
 ]
+
+export const POSTER_ZONES: PosterZone[] = [
+  'top',
+  'upper',
+  'middle',
+  'lower',
+  'bottom',
+]
+
+export const POSTER_ALIGNS: PosterAlign[] = ['left', 'center', 'right']
+
+export const POSTER_TEXT_SIZES: PosterTextSize[] = ['s', 'm', 'l']
+
+export const POSTER_COPY_DEFAULT_PLACEMENT: Record<
+  PosterCopyKey,
+  { zone: PosterZone; align: PosterAlign; size: PosterTextSize }
+> = {
+  kicker: { zone: 'top', align: 'center', size: 'm' },
+  location: { zone: 'top', align: 'center', size: 'm' },
+  name: { zone: 'middle', align: 'center', size: 'l' },
+  title: { zone: 'middle', align: 'center', size: 'm' },
+  tagline: { zone: 'middle', align: 'center', size: 'm' },
+  date: { zone: 'middle', align: 'center', size: 'm' },
+  footer: { zone: 'bottom', align: 'center', size: 'm' },
+  cta: { zone: 'bottom', align: 'center', size: 'm' },
+}
 
 export const POSTER_TEMPLATES: PosterTemplateId[] = [
   'midnight-mountain',
@@ -144,20 +173,36 @@ export const POSTER_ACCENTS: PosterAccent[] = [
 export function createDefaultPosterCopy(
   template: PosterTemplateId = 'midnight-mountain',
 ): PosterCopySettings {
+  const mk = (key: PosterCopyKey, visible = true): PosterCopyField => ({
+    mode: 'auto',
+    custom: '',
+    visible,
+    ...POSTER_COPY_DEFAULT_PLACEMENT[key],
+  })
+
   return {
-    kicker: { mode: 'auto', custom: '', visible: true },
-    name: { mode: 'auto', custom: '', visible: true },
-    title: { mode: 'auto', custom: '', visible: true },
-    tagline: { mode: 'auto', custom: '', visible: true },
-    date: { mode: 'auto', custom: '', visible: true },
-    location: {
-      mode: 'auto',
-      custom: '',
-      visible: template === 'midnight-mountain',
-    },
-    footer: { mode: 'auto', custom: '', visible: true },
-    cta: { mode: 'auto', custom: '', visible: true },
+    kicker: mk('kicker', true),
+    location: mk('location', template === 'midnight-mountain'),
+    name: mk('name', true),
+    title: mk('title', true),
+    tagline: mk('tagline', true),
+    date: mk('date', true),
+    footer: mk('footer', true),
+    cta: mk('cta', true),
   }
+}
+
+export function resetPosterCopyLayout(
+  copy: PosterCopySettings,
+): PosterCopySettings {
+  const next = { ...copy }
+  for (const key of POSTER_COPY_KEYS) {
+    next[key] = {
+      ...copy[key],
+      ...POSTER_COPY_DEFAULT_PLACEMENT[key],
+    }
+  }
+  return next
 }
 
 export function createDefaultPosterAppearance(): PosterAppearance {
@@ -236,18 +281,40 @@ function normalizeCoverList(raw: unknown, maxCount: number): ImagePlacement[] {
 }
 
 function normalizePosterCopyField(
+  key: PosterCopyKey,
   raw: unknown,
   fallbackVisible: boolean,
 ): PosterCopyField {
+  const defaultPlacement = POSTER_COPY_DEFAULT_PLACEMENT[key]
   if (!raw || typeof raw !== 'object') {
-    return { mode: 'auto', custom: '', visible: fallbackVisible }
+    return {
+      mode: 'auto',
+      custom: '',
+      visible: fallbackVisible,
+      ...defaultPlacement,
+    }
   }
   const obj = raw as Record<string, unknown>
+  const zone: PosterZone = POSTER_ZONES.includes(obj.zone as PosterZone)
+    ? (obj.zone as PosterZone)
+    : defaultPlacement.zone
+  const align: PosterAlign = POSTER_ALIGNS.includes(obj.align as PosterAlign)
+    ? (obj.align as PosterAlign)
+    : defaultPlacement.align
+  const size: PosterTextSize = POSTER_TEXT_SIZES.includes(
+    obj.size as PosterTextSize,
+  )
+    ? (obj.size as PosterTextSize)
+    : defaultPlacement.size
+
   return {
     mode: obj.mode === 'custom' ? 'custom' : 'auto',
     custom: typeof obj.custom === 'string' ? obj.custom : '',
     visible:
       typeof obj.visible === 'boolean' ? obj.visible : fallbackVisible,
+    zone,
+    align,
+    size,
   }
 }
 
@@ -259,14 +326,22 @@ export function normalizePosterCopy(
   if (!raw || typeof raw !== 'object') return defaults
   const obj = raw as Record<string, unknown>
   return {
-    kicker: normalizePosterCopyField(obj.kicker, defaults.kicker.visible),
-    name: normalizePosterCopyField(obj.name, defaults.name.visible),
-    title: normalizePosterCopyField(obj.title, defaults.title.visible),
-    tagline: normalizePosterCopyField(obj.tagline, defaults.tagline.visible),
-    date: normalizePosterCopyField(obj.date, defaults.date.visible),
-    location: normalizePosterCopyField(obj.location, defaults.location.visible),
-    footer: normalizePosterCopyField(obj.footer, defaults.footer.visible),
-    cta: normalizePosterCopyField(obj.cta, defaults.cta.visible),
+    kicker: normalizePosterCopyField('kicker', obj.kicker, defaults.kicker.visible),
+    location: normalizePosterCopyField(
+      'location',
+      obj.location,
+      defaults.location.visible,
+    ),
+    name: normalizePosterCopyField('name', obj.name, defaults.name.visible),
+    title: normalizePosterCopyField('title', obj.title, defaults.title.visible),
+    tagline: normalizePosterCopyField(
+      'tagline',
+      obj.tagline,
+      defaults.tagline.visible,
+    ),
+    date: normalizePosterCopyField('date', obj.date, defaults.date.visible),
+    footer: normalizePosterCopyField('footer', obj.footer, defaults.footer.visible),
+    cta: normalizePosterCopyField('cta', obj.cta, defaults.cta.visible),
   }
 }
 
