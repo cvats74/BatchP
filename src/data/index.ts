@@ -1,7 +1,10 @@
 export { tripRepo } from './repoClient'
 export { SessionProvider } from './session'
 export { useSession } from './sessionContext'
-export type { SessionContextValue } from './sessionContext'
+export type {
+  OpenLoginSheetOptions,
+  SessionContextValue,
+} from './sessionContext'
 export { ThemeProvider } from './theme'
 export { useNeonNight } from './themeContext'
 export type { ThemeContextValue } from './themeContext'
@@ -17,7 +20,12 @@ export {
   useTripSettingsRefresh,
 } from './tripSettingsContext'
 export type { TripSettingsContextValue } from './tripSettingsContext'
-export type { TripRepo, UploadPhotoInput } from './repo'
+export type {
+  SubmitPaymentInput,
+  TripRepo,
+  UpdatePaymentInput,
+  UploadPhotoInput,
+} from './repo'
 export {
   HOW_TO_REACH_STEPS,
   INVITE_CODE_ALPHABET,
@@ -33,19 +41,32 @@ export type {
   AccentToken,
   AppearanceSettings,
   Charge,
+  ChargeBalance,
+  ChargeBalanceState,
   ChargeStatus,
   CoverSlotKey,
   Guest,
+  GuestRole,
   HomeTileConfig,
+  HomeTileHeight,
   HomeTileId,
+  HomeTileWidth,
   ImagePlacement,
   LayoutSettings,
   OfficialImage,
+  Payment,
+  PaymentMethod,
+  PaymentStatus,
   Photo,
   Poll,
   PollOption,
+  PosterAccent,
   PosterAppearance,
+  PosterCopyField,
+  PosterCopyKey,
+  PosterCopySettings,
   PosterMode,
+  PosterTemplateId,
   RsvpStatus,
   ScheduleIcon,
   ScheduleItem,

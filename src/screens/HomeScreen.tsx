@@ -5,9 +5,12 @@ import { Link } from 'react-router'
 import { CountdownTile } from '../components/CountdownTile'
 import { CrewSheet } from '../components/CrewSheet'
 import { CrewTile } from '../components/CrewTile'
+import { EmptyMomentsCard } from '../components/EmptyMomentsCard'
 import { NextUpTile } from '../components/NextUpTile'
 import { Poster } from '../components/Poster'
+import { ProfileButton } from '../components/ProfileMenu'
 import { StaySheet } from '../components/StaySheet'
+import { UploadSheet } from '../components/UploadSheet'
 import {
   formatShortDate,
   formatStayDates,
@@ -18,8 +21,7 @@ import {
   useToast,
   useTripSettings,
   type Guest,
-  type HomeTileId,
-  type OfficialImage,
+  type HomeTileConfig,
   type Photo,
   type RsvpStatus,
   type ScheduleItem,
@@ -68,7 +70,8 @@ function RevealTile({
 }
 
 export function HomeScreen() {
-  const { activeGuestId, isLoggedIn, openLoginSheet } = useSession()
+  const { activeGuestId, isLoggedIn, crewVersion, openLoginSheet } =
+    useSession()
   const { showToast } = useToast()
   const settings = useTripSettings()
   const appearance = useAppearance()
@@ -82,38 +85,34 @@ export function HomeScreen() {
   const rsvpAcceptLabel = useText('home.rsvp.accept')
   const rsvpDeclineLabel = useText('home.rsvp.decline')
   const momentsEyebrow = useText('home.moments.eyebrow')
-  const momentsCta = useText('home.moments.cta')
-  const momentsPhotoFallback = useText('home.moments.photoFallback')
 
   const [guests, setGuests] = useState<Guest[]>([])
   const [schedule, setSchedule] = useState<ScheduleItem[]>([])
-  const [officialHighlights, setOfficialHighlights] = useState<OfficialImage[]>(
-    [],
-  )
   const [latestUploads, setLatestUploads] = useState<Photo[]>([])
+  const [totalMoments, setTotalMoments] = useState<number>(0)
   const [stayOpen, setStayOpen] = useState(false)
   const [crewOpen, setCrewOpen] = useState(false)
+  const [uploadOpen, setUploadOpen] = useState(false)
   const [rsvpBurstKey, setRsvpBurstKey] = useState(0)
 
   const loadHomeData = useCallback(async () => {
-    const [g, s, official, uploads] = await Promise.all([
+    const [g, s, uploads] = await Promise.all([
       tripRepo.getGuests(),
       tripRepo.getSchedule(),
-      tripRepo.getOfficialImages(),
       tripRepo.listPhotos(),
     ])
-    return { g, s, official, uploads }
+    return { g, s, uploads }
   }, [])
 
   useEffect(() => {
     let active = true
     void loadHomeData()
-      .then(({ g, s, official, uploads }) => {
+      .then(({ g, s, uploads }) => {
         if (!active) return
         setGuests(g)
         setSchedule(s)
-        setOfficialHighlights(official)
-        setLatestUploads(uploads.slice(0, 6))
+        setTotalMoments(uploads.length)
+        setLatestUploads(uploads.slice(0, 4))
       })
       .catch((err) => {
         if (!active) return
@@ -122,20 +121,41 @@ export function HomeScreen() {
     return () => {
       active = false
     }
-  }, [loadHomeData, showToast])
+  }, [loadHomeData, showToast, crewVersion])
 
   usePollingRefresh(async () => {
     try {
-      const [g, s] = await Promise.all([
+      const [g, s, uploads] = await Promise.all([
         tripRepo.getGuests(),
         tripRepo.getSchedule(),
+        tripRepo.listPhotos(),
       ])
       setGuests(g)
       setSchedule(s)
+      setTotalMoments(uploads.length)
+      setLatestUploads(uploads.slice(0, 4))
     } catch {
       // Silent on background refresh
     }
   }, 20000)
+
+  const handleOpenUpload = () => {
+    if (!isLoggedIn || !activeGuestId) {
+      openLoginSheet(() => {
+        setUploadOpen(true)
+      })
+      return
+    }
+    setUploadOpen(true)
+  }
+
+  const handleUploaded = (added: Photo[]) => {
+    setLatestUploads((prev) => {
+      const ids = new Set(added.map((p) => p.id))
+      return [...added, ...prev.filter((p) => !ids.has(p.id))].slice(0, 4)
+    })
+    setTotalMoments((count) => count + added.length)
+  }
 
   const stayDates = formatStayDates(settings.departIso, settings.homeIso)
   const rsvpDeadlineLabel = `RSVP by ${formatShortDate(settings.rsvpDeadlineIso)}`
@@ -179,37 +199,45 @@ export function HomeScreen() {
 
   const stayCover = appearance.covers.stay[0]
   const stayCoverUrl = stayCover ? resolveCoverUrl(stayCover.path) : null
+  const showHeroLocation = appearance.poster.copy.location.visible
 
-  const renderTile = (tileId: HomeTileId, orderIdx: number) => {
+  const cardMinHeight = (h: HomeTileConfig['h']) =>
+    h === 's' ? 'min-h-[144px]' : h === 'l' ? 'min-h-[224px]' : 'min-h-[180px]'
+
+  const renderTile = (tile: HomeTileConfig, orderIdx: number) => {
     const delay = Math.min(orderIdx, 6) * 0.03
-    switch (tileId) {
+    const spanClass = tile.w === 2 ? 'col-span-2' : 'col-span-1'
+
+    switch (tile.id) {
       case 'hero':
         return (
           <div key="hero" className="col-span-2">
-            <Poster variant="hero" />
+            <Poster variant="hero" height={tile.h} />
             <p className="caps-label mt-3 text-center text-[10px] tracking-[0.26em] text-gold/85">
-              {homeTagline} · {settings.place}
+              {showHeroLocation
+                ? `${homeTagline} · ${settings.place}`
+                : homeTagline}
             </p>
           </div>
         )
 
       case 'countdown':
         return (
-          <RevealTile key="countdown" className="col-span-2" delay={delay}>
-            <CountdownTile />
+          <RevealTile key="countdown" className={spanClass} delay={delay}>
+            <CountdownTile w={tile.w} h={tile.h} />
           </RevealTile>
         )
 
       case 'stay':
         return (
-          <RevealTile key="stay" className="col-span-1" delay={delay}>
+          <RevealTile key="stay" className={spanClass} delay={delay}>
             <motion.button
               type="button"
               onClick={() => setStayOpen(true)}
               whileTap={isConstrained ? undefined : { scale: 0.98 }}
-              className="glass-card relative flex h-full w-full flex-col justify-between overflow-hidden p-4 text-left"
+              className={`glass-card relative flex h-full w-full flex-col justify-between overflow-hidden p-4 text-left ${cardMinHeight(tile.h)}`}
             >
-              {stayCoverUrl && stayCover && (
+              {tile.w === 2 && stayCoverUrl && stayCover && (
                 <>
                   <img
                     src={stayCoverUrl}
@@ -237,7 +265,7 @@ export function HomeScreen() {
                 </span>
               </div>
 
-              <div className="relative z-10 mt-4">
+              <div className="relative z-10 mt-3">
                 <h2 className="font-display text-lg leading-tight font-semibold text-ivory">
                   {settings.villaName}
                 </h2>
@@ -245,22 +273,33 @@ export function HomeScreen() {
                   <MapPin size={12} className="shrink-0 text-magenta" />
                   <span className="truncate">{settings.place}</span>
                 </p>
-                <p className="tabular-lining mt-1 text-xs font-medium text-ivory/85">
-                  {stayDates}
-                </p>
+                {tile.w === 2 && (
+                  <p className="tabular-lining mt-1 text-xs font-medium text-ivory/85">
+                    {stayDates}
+                  </p>
+                )}
               </div>
 
-              <p className="relative z-10 mt-4 text-[11px] font-medium text-cyan">
-                {stayCta}
-              </p>
+              {tile.w === 2 && (
+                <div className="relative z-10 mt-4 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-cyan">
+                    {stayCta}
+                  </span>
+                  <span className="rounded-full border border-gold/30 bg-bg/70 px-2.5 py-1 text-[11px] font-medium text-ivory">
+                    Map & host info
+                  </span>
+                </div>
+              )}
             </motion.button>
           </RevealTile>
         )
 
       case 'rsvp':
         return (
-          <RevealTile key="rsvp" className="col-span-1" delay={delay}>
-            <div className="glass-card relative flex h-full flex-col justify-between overflow-hidden p-4">
+          <RevealTile key="rsvp" className={spanClass} delay={delay}>
+            <div
+              className={`glass-card relative flex h-full flex-col justify-between overflow-hidden p-4 ${cardMinHeight(tile.h)}`}
+            >
               {rsvpBurstKey > 0 && !isConstrained && (
                 <div
                   key={rsvpBurstKey}
@@ -354,110 +393,106 @@ export function HomeScreen() {
 
       case 'nextUp':
         return (
-          <RevealTile key="nextUp" className="col-span-2" delay={delay}>
-            <NextUpTile items={schedule} />
+          <RevealTile key="nextUp" className={spanClass} delay={delay}>
+            <NextUpTile items={schedule} w={tile.w} h={tile.h} />
           </RevealTile>
         )
 
       case 'moments':
         return (
-          <RevealTile key="moments" className="col-span-2" delay={delay}>
-            <div className="glass-card p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <span className="caps-label text-gold/90">
+          <RevealTile key="moments" className={spanClass} delay={delay}>
+            {latestUploads.length === 0 ? (
+              <div
+                className={`glass-card flex h-full flex-col justify-between p-4 ${cardMinHeight(tile.h)}`}
+              >
+                <span className="caps-label mb-3 block text-gold/90">
                   {momentsEyebrow}
                 </span>
-                <Link
-                  to="/moments"
-                  className="text-[11px] font-medium text-cyan hover:underline"
-                >
-                  {momentsCta}
-                </Link>
+                <EmptyMomentsCard onAddMoment={handleOpenUpload} />
               </div>
-
-              <div className="no-scrollbar -mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-1">
-                {latestUploads.map((photo) => {
-                  const uploader =
-                    photo.uploaderName ??
-                    guests.find((g) => g.id === photo.guestId)?.name ??
-                    'Crew'
-                  return (
-                    <Link
-                      key={photo.id}
-                      to="/moments"
-                      className="relative flex h-44 w-56 shrink-0 snap-start flex-col justify-end overflow-hidden rounded-2xl border border-gold/35 bg-bg2"
-                    >
-                      <img
-                        src={photo.thumbUrl}
-                        alt={photo.caption || `Photo by ${uploader}`}
-                        width={photo.width}
-                        height={photo.height}
-                        loading="lazy"
-                        decoding="async"
-                        className="absolute inset-0 h-full w-full object-cover"
-                      />
-                      <div className="relative z-10 bg-gradient-to-t from-black/85 via-black/40 to-transparent p-3 pt-8">
-                        <p className="truncate text-[10.5px] font-medium text-gold">
-                          {uploader}
-                        </p>
-                        <p className="truncate text-xs text-ivory">
-                          {photo.caption || momentsPhotoFallback}
-                        </p>
-                      </div>
-                    </Link>
-                  )
-                })}
-
-                {officialHighlights.map((photo) => (
+            ) : (
+              <div
+                className={`glass-card flex h-full flex-col justify-between p-4 ${cardMinHeight(tile.h)}`}
+              >
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <span className="tabular-lining text-sm font-medium text-ivory">
+                    {totalMoments}{' '}
+                    {totalMoments === 1 ? 'moment' : 'moments'}
+                  </span>
                   <Link
-                    key={photo.id}
                     to="/moments"
-                    className="relative flex h-44 w-60 shrink-0 snap-start flex-col justify-between overflow-hidden rounded-2xl border border-gold/30 p-3.5"
-                    style={{ background: photo.gradient }}
+                    className="text-[11px] font-medium text-cyan hover:underline"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="caps-label rounded-full border border-white/20 bg-black/25 px-2.5 py-0.5 text-[9.5px] text-ivory/90">
-                        {photo.dayLabel}
-                      </span>
-                      <span className="text-[10.5px] text-ivory/80">
-                        {photo.takenBy}
-                      </span>
-                    </div>
-
-                    <div>
-                      <h3 className="font-display text-lg font-semibold text-ivory">
-                        {photo.title}
-                      </h3>
-                      <p className="mt-0.5 text-xs text-ivory/80">
-                        {photo.caption}
-                      </p>
-                    </div>
+                    View all
                   </Link>
-                ))}
+                </div>
+
+                <div
+                  className={
+                    tile.w === 1
+                      ? 'grid grid-cols-2 gap-1.5'
+                      : 'grid grid-cols-4 gap-2'
+                  }
+                >
+                  {latestUploads.slice(0, 4).map((photo) => {
+                    const uploader =
+                      photo.uploaderName ??
+                      guests.find((g) => g.id === photo.guestId)?.name ??
+                      'Crew'
+                    return (
+                      <Link
+                        key={photo.id}
+                        to="/moments"
+                        className="aspect-square overflow-hidden rounded-xl border border-gold/25 bg-bg2"
+                      >
+                        <img
+                          src={photo.thumbUrl}
+                          alt={photo.caption || `Moment by ${uploader}`}
+                          width={photo.width}
+                          height={photo.height}
+                          loading="lazy"
+                          decoding="async"
+                          className="h-full w-full object-cover"
+                        />
+                      </Link>
+                    )
+                  })}
+                </div>
               </div>
-            </div>
+            )}
           </RevealTile>
         )
 
       case 'crew':
         return (
-          <RevealTile key="crew" className="col-span-2" delay={delay}>
+          <RevealTile key="crew" className={spanClass} delay={delay}>
             <CrewTile
               guests={guests}
               onOpenCrewSheet={() => setCrewOpen(true)}
+              w={tile.w}
+              h={tile.h}
             />
           </RevealTile>
         )
     }
   }
 
+  const visibleTiles = layout.homeTiles.filter((tile) => tile.visible)
+  const heroFirst = visibleTiles[0]?.id === 'hero'
+
   return (
-    <div className="mx-auto w-full max-w-[390px] px-4 pt-4 pb-32">
+    <div className="relative mx-auto w-full max-w-[390px] px-4 pt-[max(16px,env(safe-area-inset-top))] pb-32">
+      {heroFirst ? (
+        <ProfileButton className="absolute top-[max(26px,calc(env(safe-area-inset-top)+10px))] right-7 z-20" />
+      ) : (
+        <div className="mb-3 flex justify-end">
+          <ProfileButton />
+        </div>
+      )}
+
       {/* 2-Column Bento Grid driven by layout.homeTiles */}
       <div className="grid grid-cols-2 gap-4">
-        {layout.homeTiles
-          .filter((tile) => tile.visible)
-          .map((tile, idx) => renderTile(tile.id, idx))}
+        {visibleTiles.map((tile, idx) => renderTile(tile, idx))}
       </div>
 
       <StaySheet open={stayOpen} onClose={() => setStayOpen(false)} />
@@ -465,6 +500,12 @@ export function HomeScreen() {
         open={crewOpen}
         guests={guests}
         onClose={() => setCrewOpen(false)}
+      />
+      <UploadSheet
+        open={uploadOpen}
+        isFirstUploadForGuest={false}
+        onClose={() => setUploadOpen(false)}
+        onUploaded={handleUploaded}
       />
     </div>
   )

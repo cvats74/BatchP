@@ -1,10 +1,12 @@
 import { mapRpcError, RepoError } from '../lib/errors'
-import { processImageFile } from '../lib/image'
+import { processCoverFile, processImageFile } from '../lib/image'
+import { computeChargeBalance, roundMoney } from '../lib/money'
 import { DEFAULT_SITE_CONFIG } from '../lib/siteConfig'
 import {
   INITIAL_CREW,
   INITIAL_POLL_SEEDS,
   buildInitialCharges,
+  buildInitialPayments,
   toPollDto,
   type MockGuest,
   type MockPollSeed,
@@ -16,7 +18,12 @@ import {
   removeStoredPhoto,
   type StoredPhotoRecord,
 } from './photoStore'
-import type { TripRepo, UploadPhotoInput } from './repo'
+import type {
+  SubmitPaymentInput,
+  TripRepo,
+  UpdatePaymentInput,
+  UploadPhotoInput,
+} from './repo'
 import {
   OFFICIAL_IMAGES,
   SCHEDULE_ITEMS,
@@ -25,9 +32,11 @@ import {
 } from './trip'
 import type {
   Charge,
+  ChargeBalance,
   ChargeStatus,
   Guest,
   OfficialImage,
+  Payment,
   Photo,
   Poll,
   RsvpStatus,
@@ -39,13 +48,16 @@ import type {
 const STORAGE_GUEST_ID_KEY = 'bachparty.mock.sessionGuestId.v2'
 const STORAGE_RSVP_KEY = 'bachparty.mock.rsvps.v2'
 const STORAGE_CHARGES_KEY = 'bachparty.mock.charges.v2'
+const STORAGE_PAYMENTS_KEY = 'bachparty.mock.payments.v1'
 const STORAGE_VOTES_KEY = 'bachparty.mock.votes.v2'
+const STORAGE_GUEST_PHOTOS_KEY = 'bachparty.mock.guestPhotos.v1'
 const MAX_PHOTOS_PER_GUEST = 30
 
 const ROLE_ORDER: Record<Guest['role'], number> = {
   groom: 0,
   organiser: 1,
   crew: 2,
+  guest: 3,
 }
 
 function toPublicGuest(g: MockGuest): Guest {
@@ -58,7 +70,23 @@ function toPublicGuest(g: MockGuest): Guest {
     role: g.role,
     rsvp: g.rsvp,
     accent: g.accent,
+    photoPath: g.photoPath ?? null,
   }
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result)
+      } else {
+        reject(new Error('Unable to read encoded image.'))
+      }
+    }
+    reader.onerror = () => reject(new Error('Unable to read encoded image.'))
+    reader.readAsDataURL(blob)
+  })
 }
 
 function sortGuests<T extends Guest>(list: T[]): T[] {
@@ -84,6 +112,28 @@ function loadJsonMap<T>(key: string): Record<string, T> {
 }
 
 function saveJsonMap<T>(key: string, data: Record<string, T>): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(data))
+  } catch {
+    // Ignore storage access failures
+  }
+}
+
+function loadJsonArray<T>(key: string): T[] | null {
+  try {
+    const raw = window.localStorage.getItem(key)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as unknown
+    if (Array.isArray(parsed)) {
+      return parsed as T[]
+    }
+  } catch {
+    // Ignore storage access failures
+  }
+  return null
+}
+
+function saveJsonArray<T>(key: string, data: T[]): void {
   try {
     window.localStorage.setItem(key, JSON.stringify(data))
   } catch {
@@ -117,14 +167,17 @@ class MockTripRepo implements TripRepo {
   private schedule: ScheduleItem[]
   private officialImages: OfficialImage[]
   private charges: Charge[]
+  private payments: Payment[]
   private polls: MockPollSeed[]
   private urlCache = new Map<string, { url: string; thumbUrl: string }>()
 
   constructor() {
     const savedRsvps = loadJsonMap<RsvpStatus>(STORAGE_RSVP_KEY)
+    const savedPhotos = loadJsonMap<string>(STORAGE_GUEST_PHOTOS_KEY)
     this.guests = INITIAL_CREW.map((g) => ({
       ...g,
       rsvp: savedRsvps[g.id] ?? g.rsvp,
+      photoPath: savedPhotos[g.id] ?? g.photoPath ?? null,
     }))
     this.activeGuestId = loadStoredGuestId()
 
@@ -136,6 +189,9 @@ class MockTripRepo implements TripRepo {
       ...c,
       status: savedCharges[c.id] ?? c.status,
     }))
+
+    const savedPayments = loadJsonArray<Payment>(STORAGE_PAYMENTS_KEY)
+    this.payments = savedPayments ?? buildInitialPayments()
 
     const savedVotes = loadJsonMap<MockPollSeed['votes']>(STORAGE_VOTES_KEY)
     this.polls = INITIAL_POLL_SEEDS.map((p) => ({
@@ -237,6 +293,118 @@ class MockTripRepo implements TripRepo {
     return this.charges
       .filter((c) => c.guestId === guestId)
       .map((c) => ({ ...c }))
+  }
+
+  async getChargeBalances(guestId: string): Promise<ChargeBalance[]> {
+    const guestCharges = this.charges.filter((c) => c.guestId === guestId)
+    const guestPayments = this.payments.filter((p) => p.guestId === guestId)
+
+    return guestCharges.map((c) => {
+      let confirmed = 0
+      let pending = 0
+      for (const p of guestPayments) {
+        if (p.chargeId !== c.id) continue
+        if (p.status === 'confirmed') confirmed = roundMoney(confirmed + p.amount)
+        else if (p.status === 'submitted') pending = roundMoney(pending + p.amount)
+      }
+      return computeChargeBalance(c, confirmed, pending)
+    })
+  }
+
+  async listPayments(guestId: string): Promise<Payment[]> {
+    return this.payments
+      .filter((p) => p.guestId === guestId)
+      .sort((a, b) => {
+        const d = b.paidOn.localeCompare(a.paidOn)
+        return d !== 0 ? d : b.createdAt.localeCompare(a.createdAt)
+      })
+      .map((p) => ({ ...p }))
+  }
+
+  async submitPayment(input: SubmitPaymentInput): Promise<Payment> {
+    if (!this.activeGuestId) {
+      throw new RepoError('not_logged_in', 'Enter your crew code to continue.')
+    }
+    const amount = roundMoney(input.amount)
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000) {
+      throw mapRpcError('bad_amount')
+    }
+    if (input.chargeId) {
+      const ch = this.charges.find(
+        (c) => c.id === input.chargeId && c.guestId === this.activeGuestId,
+      )
+      if (!ch) {
+        throw mapRpcError('charge_not_found')
+      }
+    }
+    const pendingCount = this.payments.filter(
+      (p) => p.guestId === this.activeGuestId && p.status === 'submitted',
+    ).length
+    if (pendingCount >= 10) {
+      throw mapRpcError('too_many_pending')
+    }
+
+    const now = new Date().toISOString()
+    const created: Payment = {
+      id: `pay-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      guestId: this.activeGuestId,
+      chargeId: input.chargeId,
+      amount,
+      method: input.method,
+      reference: (input.reference ?? '').trim().slice(0, 40),
+      note: (input.note ?? '').trim(),
+      paidOn: input.paidOn,
+      status: 'submitted',
+      adminNote: '',
+      createdAt: now,
+      updatedAt: now,
+      confirmedAt: null,
+    }
+    this.payments = [created, ...this.payments]
+    saveJsonArray(STORAGE_PAYMENTS_KEY, this.payments)
+    return { ...created }
+  }
+
+  async updateMyPayment(input: UpdatePaymentInput): Promise<Payment> {
+    if (!this.activeGuestId) {
+      throw new RepoError('not_logged_in', 'Enter your crew code to continue.')
+    }
+    const amount = roundMoney(input.amount)
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000) {
+      throw mapRpcError('bad_amount')
+    }
+    const idx = this.payments.findIndex(
+      (p) => p.id === input.paymentId && p.guestId === this.activeGuestId,
+    )
+    if (idx === -1 || this.payments[idx].status !== 'submitted') {
+      throw mapRpcError('payment_not_editable')
+    }
+    const updated: Payment = {
+      ...this.payments[idx],
+      amount,
+      method: input.method,
+      reference: (input.reference ?? '').trim().slice(0, 40),
+      note: (input.note ?? '').trim(),
+      paidOn: input.paidOn,
+      updatedAt: new Date().toISOString(),
+    }
+    this.payments = this.payments.map((p, i) => (i === idx ? updated : p))
+    saveJsonArray(STORAGE_PAYMENTS_KEY, this.payments)
+    return { ...updated }
+  }
+
+  async deleteMyPayment(paymentId: string): Promise<void> {
+    if (!this.activeGuestId) {
+      throw new RepoError('not_logged_in', 'Enter your crew code to continue.')
+    }
+    const existing = this.payments.find(
+      (p) => p.id === paymentId && p.guestId === this.activeGuestId,
+    )
+    if (!existing || existing.status !== 'submitted') {
+      throw mapRpcError('payment_not_editable')
+    }
+    this.payments = this.payments.filter((p) => p.id !== paymentId)
+    saveJsonArray(STORAGE_PAYMENTS_KEY, this.payments)
   }
 
   async markChargePaid(chargeId: string): Promise<Charge[]> {
@@ -352,6 +520,21 @@ class MockTripRepo implements TripRepo {
       URL.revokeObjectURL(cached.thumbUrl)
       this.urlCache.delete(photoId)
     }
+  }
+
+  async setMyPhoto(guestId: string, file: File): Promise<string> {
+    const processed = await processCoverFile(file, {
+      maxEdge: 512,
+      square: true,
+    })
+    const dataUrl = await blobToDataUrl(processed.blob)
+    this.guests = this.guests.map((g) =>
+      g.id === guestId ? { ...g, photoPath: dataUrl } : g,
+    )
+    const saved = loadJsonMap<string>(STORAGE_GUEST_PHOTOS_KEY)
+    saved[guestId] = dataUrl
+    saveJsonMap(STORAGE_GUEST_PHOTOS_KEY, saved)
+    return dataUrl
   }
 }
 

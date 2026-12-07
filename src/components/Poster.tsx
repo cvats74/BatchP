@@ -5,101 +5,33 @@ import {
   type PanInfo,
 } from 'framer-motion'
 import { ChevronUp } from 'lucide-react'
-import { useId, useMemo, useRef } from 'react'
+import { useMemo, useRef, type CSSProperties } from 'react'
 import {
-  formatPosterDates,
   useAppearance,
   useTripSettings,
+  type HomeTileHeight,
   type PosterAppearance,
   type PosterMode,
 } from '../data'
 import { usePerfBudget } from '../lib/perf'
+import {
+  POSTER_ACCENT_PALETTES,
+  resolvePosterCopyValues,
+} from '../lib/posterCopy'
 import { resolveCoverUrl } from '../lib/siteConfig'
 import { useText } from '../lib/texts'
+import {
+  MidnightMountainBackdrop,
+  NeonSignBackdrop,
+  RoyalGoldBackdrop,
+  SunsetDriveBackdrop,
+} from './PosterArtwork'
 
 interface PosterProps {
   variant: 'intro' | 'hero'
+  height?: HomeTileHeight
   onEnter?: () => void
   overridePoster?: PosterAppearance
-}
-
-/** Deterministic PRNG (Mulberry32) for seeded star field & mountain ridges */
-function createSeededRng(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a |= 0
-    a = (a + 0x6d2b79f5) | 0
-    let t = Math.imul(a ^ (a >>> 15), 1 | a)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
-interface Star {
-  x: number
-  y: number
-  r: number
-  dur: string
-  delay: string
-  baseOpacity: number
-}
-
-function generateStars(count: number): Star[] {
-  const rand = createSeededRng(41092)
-  const stars: Star[] = []
-  for (let i = 0; i < count; i++) {
-    stars.push({
-      x: Number((rand() * 390).toFixed(1)),
-      y: Number((rand() * 440).toFixed(1)),
-      r: Number((0.45 + rand() * 1.15).toFixed(2)),
-      dur: `${(3.2 + rand() * 4.4).toFixed(1)}s`,
-      delay: `${(rand() * 3.8).toFixed(2)}s`,
-      baseOpacity: Number((0.35 + rand() * 0.55).toFixed(2)),
-    })
-  }
-  return stars
-}
-
-interface RidgePaths {
-  fillPath: string
-  rimPath: string
-}
-
-function generateMountainRidge(
-  seed: number,
-  baseY: number,
-  amplitude: number,
-  height: number,
-  width = 430,
-  xOffset = -20,
-): RidgePaths {
-  const rand = createSeededRng(seed)
-  const steps = 42
-  const phase1 = rand() * Math.PI * 2
-  const phase2 = rand() * Math.PI * 2
-  const phase3 = rand() * Math.PI * 2
-  const centerDip = 0.72 + rand() * 0.35
-
-  const points: Array<[number, number]> = []
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps
-    const x = xOffset + t * width
-    const envelope = Math.sin(t * Math.PI) * 0.45 + 0.55
-    const ridgeNoise =
-      Math.sin(t * Math.PI * 2.3 + phase1) * 0.48 +
-      Math.sin(t * Math.PI * 5.7 + phase2) * 0.27 +
-      Math.sin(t * Math.PI * 11.4 + phase3) * 0.14 +
-      (rand() - 0.5) * 0.18
-    const y = baseY - ridgeNoise * amplitude * envelope * centerDip
-    points.push([Number(x.toFixed(1)), Number(y.toFixed(1))])
-  }
-
-  const rimPath = points
-    .map(([x, y], idx) => `${idx === 0 ? 'M' : 'L'}${x} ${y}`)
-    .join(' ')
-  const fillPath = `${rimPath} L${xOffset + width} ${height + 20} L${xOffset} ${height + 20} Z`
-
-  return { fillPath, rimPath }
 }
 
 const SPRING_TRANSITION = {
@@ -108,34 +40,81 @@ const SPRING_TRANSITION = {
   damping: 28,
 }
 
-export function Poster({ variant, onEnter, overridePoster }: PosterProps) {
-  const uid = useId().replace(/:/g, '')
+const HERO_HEIGHT_CLASS: Record<HomeTileHeight, string> = {
+  s: 'min-h-[272px]',
+  m: 'min-h-[340px]',
+  l: 'min-h-[410px]',
+}
+
+function getDisplayNameFontSize(
+  text: string,
+  isIntro: boolean,
+  isNeonSign: boolean,
+): string {
+  const len = text.trim().length
+  if (isIntro) {
+    if (isNeonSign) {
+      return len > 14
+        ? 'clamp(2rem, 8.5vw, 2.75rem)'
+        : 'clamp(2.9rem, 13vw, 3.85rem)'
+    }
+    return len > 14
+      ? 'clamp(1.95rem, 8vw, 2.65rem)'
+      : 'clamp(2.55rem, 11vw, 3.35rem)'
+  }
+  if (isNeonSign) {
+    return len > 14 ? '1.75rem' : '2.45rem'
+  }
+  return len > 14 ? '1.65rem' : '2.1rem'
+}
+
+export function Poster({
+  variant,
+  height = 'm',
+  onEnter,
+  overridePoster,
+}: PosterProps) {
   const { isConstrained } = usePerfBudget()
   const settings = useTripSettings()
   const appearance = useAppearance()
   const containerRef = useRef<HTMLDivElement>(null)
 
+  const homeTagline = useText('home.tagline')
   const posterSubtitle = useText('poster.subtitle')
   const inviteLabel = useText('poster.inviteLabel')
   const swipePrompt = useText('poster.swipePrompt')
 
   const activePoster = overridePoster ?? appearance.poster
+  const template = activePoster.template
+  const accent = POSTER_ACCENT_PALETTES[activePoster.accent]
   const posterImageUrl = resolveCoverUrl(activePoster.path)
   const effectiveMode: PosterMode = posterImageUrl
     ? activePoster.mode
     : 'generated'
 
-  const dateLabel = formatPosterDates(settings.departIso, settings.homeIso)
-  const placeShort = settings.place.split(',')[0].trim()
-  const eyebrowText = `${settings.villaName.toUpperCase()} - ${placeShort.toUpperCase()}`
-  const footerText = `${inviteLabel.toUpperCase()} · ${settings.crewCount} LEGENDS`
+  const resolvedCopy = useMemo(
+    () =>
+      resolvePosterCopyValues(activePoster.copy, settings, {
+        homeTagline,
+        posterSubtitle,
+        inviteLabel,
+        swipePrompt,
+      }),
+    [
+      activePoster.copy,
+      homeTagline,
+      inviteLabel,
+      posterSubtitle,
+      settings,
+      swipePrompt,
+    ],
+  )
 
   const { scrollYProgress } = useScroll({
     target: containerRef,
     offset: ['start start', 'end start'],
   })
 
-  // Parallax ridge drift (disabled when reduced-motion or hardwareConcurrency <= 4)
   const ridge1Y = useTransform(
     scrollYProgress,
     [0, 1],
@@ -157,22 +136,27 @@ export function Poster({ variant, onEnter, overridePoster }: PosterProps) {
     isConstrained ? [0, 0] : [0, 44],
   )
 
-  const stars = useMemo(
-    () => generateStars(isConstrained ? 24 : 58),
-    [isConstrained],
-  )
-  const ridges = useMemo(
-    () => [
-      generateMountainRidge(101, 470, 86, 844),
-      generateMountainRidge(202, 535, 76, 844),
-      generateMountainRidge(303, 608, 66, 844),
-      generateMountainRidge(404, 682, 54, 844),
-    ],
-    [],
-  )
-
   const isIntro = variant === 'intro'
-  const eyebrowChars = useMemo(() => eyebrowText.split(''), [eyebrowText])
+
+  const topLine =
+    template === 'midnight-mountain' && resolvedCopy.location.visible
+      ? resolvedCopy.location
+      : resolvedCopy.kicker
+  const secondaryTopLine =
+    template === 'midnight-mountain' &&
+    resolvedCopy.location.visible &&
+    resolvedCopy.kicker.visible
+      ? resolvedCopy.kicker
+      : null
+  const bottomLocationLine =
+    template !== 'midnight-mountain' && resolvedCopy.location.visible
+      ? resolvedCopy.location
+      : null
+
+  const topChars = useMemo(
+    () => (topLine.visible ? topLine.text.split('') : []),
+    [topLine],
+  )
 
   const handleDragEnd = (
     _event: MouseEvent | TouchEvent | PointerEvent,
@@ -184,10 +168,63 @@ export function Poster({ variant, onEnter, overridePoster }: PosterProps) {
     }
   }
 
+  const isNeonSign = template === 'neon-sign'
+  const isRoyalGold = template === 'royal-gold'
+  const isSunsetDrive = template === 'sunset-drive'
+
+  const nameStyle: CSSProperties = isNeonSign
+    ? {
+        fontSize: getDisplayNameFontSize(resolvedCopy.name.text, isIntro, true),
+        color: accent.tint,
+        textShadow: `0 0 8px ${accent.glowStrong}, 0 0 22px ${accent.glowSoft}, 0 0 42px ${accent.glowSoft}`,
+      }
+    : isSunsetDrive
+      ? {
+          fontSize: getDisplayNameFontSize(
+            resolvedCopy.name.text,
+            isIntro,
+            false,
+          ),
+          color: '#F4F1EA',
+          textShadow: '0 4px 18px rgba(8, 4, 16, 0.72)',
+        }
+      : {
+          fontSize: getDisplayNameFontSize(
+            resolvedCopy.name.text,
+            isIntro,
+            false,
+          ),
+          background:
+            'linear-gradient(180deg, #FFF5DB 0%, #E7C873 55%, #BC8E2C 100%)',
+          WebkitBackgroundClip: 'text',
+          WebkitTextFillColor: 'transparent',
+          filter: 'drop-shadow(0 6px 20px rgba(0, 0, 0, 0.45))',
+        }
+
+  const titleNeonStyle: CSSProperties | undefined = isSunsetDrive
+    ? {
+        color: accent.tint,
+        textShadow: `0 0 8px ${accent.glowStrong}, 0 0 20px ${accent.glowSoft}`,
+      }
+    : isRoyalGold
+      ? {
+          color: '#F4F1EA',
+          letterSpacing: '0.28em',
+        }
+      : isNeonSign
+        ? {
+            color: '#E2FAFF',
+            textShadow: '0 0 10px rgba(34,211,238,0.45)',
+          }
+        : undefined
+
+  // Guarantee minimum readable scrim in photo mode even if overlay slider is low
+  const effectiveScrim = Math.max(activePoster.overlay, 0.36)
+
   return (
     <motion.section
       ref={containerRef}
-      aria-label="Bachelor Weekend Poster"
+      aria-label="Weekend Invitation Poster"
       drag={isIntro && !isConstrained ? 'y' : false}
       dragConstraints={{ top: -240, bottom: 0 }}
       dragElastic={{ top: 0.25, bottom: 0.04 }}
@@ -208,257 +245,43 @@ export function Poster({ variant, onEnter, overridePoster }: PosterProps) {
       className={
         isIntro
           ? 'fixed inset-0 z-50 flex h-[100dvh] w-full cursor-pointer touch-pan-x flex-col justify-between overflow-hidden select-none'
-          : 'relative flex h-[340px] w-full flex-col justify-between overflow-hidden rounded-[24px] border border-gold/35 shadow-[0_22px_50px_rgba(4,7,20,0.6)] select-none'
+          : `relative flex ${HERO_HEIGHT_CLASS[height]} w-full flex-col justify-between overflow-hidden rounded-[24px] shadow-[0_22px_50px_rgba(4,7,20,0.6)] select-none`
       }
       style={{
-        background:
-          'linear-gradient(180deg, #0B1026 0%, #121A3D 52%, #191B47 100%)',
+        background: isNeonSign
+          ? '#07070D'
+          : isRoyalGold
+            ? '#08090F'
+            : isSunsetDrive
+              ? '#160828'
+              : 'linear-gradient(180deg, #0B1026 0%, #121A3D 52%, #191B47 100%)',
+        border: !isIntro
+          ? `1px solid ${
+              isNeonSign ? accent.border : 'rgba(212, 175, 55, 0.35)'
+            }`
+          : undefined,
       }}
     >
       {/* Background artwork or uploaded poster image */}
       {effectiveMode === 'generated' ? (
         <>
-          {/* Slow aurora gradient shift (transform + opacity only) */}
-          <div
-            aria-hidden="true"
-            className="aurora-layer pointer-events-none absolute -inset-12"
-            style={{
-              background:
-                'radial-gradient(ellipse at 28% 22%, rgba(34,211,238,0.12) 0%, transparent 52%), radial-gradient(ellipse at 74% 34%, rgba(255,46,147,0.11) 0%, transparent 50%)',
-            }}
-          />
-
-          {/* Rare shooting star (max one per 14s, transform + opacity only) */}
-          {!isConstrained && (
-            <div
-              aria-hidden="true"
-              className="shooting-star-streak pointer-events-none absolute top-[18%] right-[14%] h-[1.5px] w-14 -rotate-[26deg] rounded-full"
-              style={{
-                background:
-                  'linear-gradient(90deg, rgba(244,241,234,0.95) 0%, rgba(34,211,238,0.6) 45%, transparent 100%)',
-              }}
+          {template === 'midnight-mountain' && (
+            <MidnightMountainBackdrop
+              isIntro={isIntro}
+              isConstrained={isConstrained}
+              ridge1Y={ridge1Y}
+              ridge2Y={ridge2Y}
+              ridge3Y={ridge3Y}
+              ridge4Y={ridge4Y}
             />
           )}
-
-          {/* Pure SVG atmospheric sky, crescent moon, stars & 4 layered mountain ridges */}
-          <svg
-            viewBox={isIntro ? '0 0 390 844' : '0 85 390 660'}
-            preserveAspectRatio="xMidYMid slice"
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 h-full w-full"
-          >
-        <defs>
-          <linearGradient id={`${uid}-sky`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#080C1F" stopOpacity="0.82" />
-            <stop offset="48%" stopColor="#121A3D" stopOpacity="0.72" />
-            <stop offset="100%" stopColor="#1B1B4B" stopOpacity="0.9" />
-          </linearGradient>
-
-          <radialGradient id={`${uid}-moon-glow`} cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#FFF4D6" stopOpacity="0.32" />
-            <stop offset="45%" stopColor="#D4AF37" stopOpacity="0.12" />
-            <stop offset="100%" stopColor="#0B1026" stopOpacity="0" />
-          </radialGradient>
-
-          <mask id={`${uid}-crescent`}>
-            <rect width="390" height="844" fill="black" />
-            <circle cx="308" cy="148" r="18" fill="white" />
-            <circle cx="316" cy="142" r="15.5" fill="black" />
-          </mask>
-
-          <linearGradient id={`${uid}-haze-1`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#FF2E93" stopOpacity="0" />
-            <stop offset="45%" stopColor="#FF2E93" stopOpacity="0.13" />
-            <stop offset="100%" stopColor="#121A3D" stopOpacity="0" />
-          </linearGradient>
-
-          <linearGradient id={`${uid}-haze-2`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#FF2E93" stopOpacity="0" />
-            <stop offset="45%" stopColor="#FF2E93" stopOpacity="0.09" />
-            <stop offset="100%" stopColor="#0E1432" stopOpacity="0" />
-          </linearGradient>
-
-          <linearGradient id={`${uid}-haze-3`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#22D3EE" stopOpacity="0" />
-            <stop offset="45%" stopColor="#22D3EE" stopOpacity="0.13" />
-            <stop offset="100%" stopColor="#0B1026" stopOpacity="0" />
-          </linearGradient>
-
-          <linearGradient id={`${uid}-ridge-1`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#261F52" />
-            <stop offset="100%" stopColor="#14183B" />
-          </linearGradient>
-
-          <linearGradient id={`${uid}-ridge-2`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#1B1D46" />
-            <stop offset="100%" stopColor="#0F1432" />
-          </linearGradient>
-
-          <linearGradient id={`${uid}-ridge-3`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#111A3A" />
-            <stop offset="100%" stopColor="#0A0F24" />
-          </linearGradient>
-
-          <linearGradient id={`${uid}-ridge-4`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#0B122B" />
-            <stop offset="100%" stopColor="#060917" />
-          </linearGradient>
-        </defs>
-
-        <rect width="390" height="844" fill={`url(#${uid}-sky)`} />
-
-        {/* Seeded twinkling stars */}
-        <g>
-          {stars.map((s, idx) => (
-            <circle
-              key={idx}
-              cx={s.x}
-              cy={s.y}
-              r={s.r}
-              fill="#F4F1EA"
-              opacity={s.baseOpacity}
-              className={isConstrained ? undefined : 'star-twinkle'}
-              style={
-                {
-                  '--twinkle-dur': s.dur,
-                  '--twinkle-delay': s.delay,
-                } as React.CSSProperties
-              }
-            />
-          ))}
-        </g>
-
-        {/* Thin crescent moon + soft atmospheric halo */}
-        <circle cx="308" cy="148" r="54" fill={`url(#${uid}-moon-glow)`} />
-        <rect
-          x="286"
-          y="126"
-          width="44"
-          height="44"
-          fill="#F9EDD0"
-          mask={`url(#${uid}-crescent)`}
-          opacity="0.92"
-        />
-
-        {/* Layer 1: Far ridge (magenta rim) + haze */}
-        <motion.g
-          style={{ y: ridge1Y }}
-          animate={
-            isIntro && !isConstrained ? { x: [0, 5, 0] } : undefined
-          }
-          transition={
-            isIntro && !isConstrained
-              ? { duration: 16, repeat: Infinity, ease: 'easeInOut' }
-              : undefined
-          }
-        >
-          <path d={ridges[0].fillPath} fill={`url(#${uid}-ridge-1)`} />
-          <path
-            d={ridges[0].rimPath}
-            fill="none"
-            stroke="#FF2E93"
-            strokeWidth="1.4"
-            strokeOpacity="0.62"
-          />
-          <rect
-            x="0"
-            y="455"
-            width="390"
-            height="90"
-            fill={`url(#${uid}-haze-1)`}
-          />
-        </motion.g>
-
-        {/* Layer 2: Mid-far ridge (magenta rim) + haze */}
-        <motion.g
-          style={{ y: ridge2Y }}
-          animate={
-            isIntro && !isConstrained ? { x: [0, -7, 0] } : undefined
-          }
-          transition={
-            isIntro && !isConstrained
-              ? { duration: 14, repeat: Infinity, ease: 'easeInOut' }
-              : undefined
-          }
-        >
-          <path d={ridges[1].fillPath} fill={`url(#${uid}-ridge-2)`} />
-          <path
-            d={ridges[1].rimPath}
-            fill="none"
-            stroke="#FF2E93"
-            strokeWidth="1.25"
-            strokeOpacity="0.48"
-          />
-          <rect
-            x="0"
-            y="525"
-            width="390"
-            height="90"
-            fill={`url(#${uid}-haze-2)`}
-          />
-        </motion.g>
-
-        {/* Layer 3: Mid-near ridge (cyan rim) + haze */}
-        <motion.g
-          style={{ y: ridge3Y }}
-          animate={
-            isIntro && !isConstrained ? { x: [0, 9, 0] } : undefined
-          }
-          transition={
-            isIntro && !isConstrained
-              ? { duration: 12, repeat: Infinity, ease: 'easeInOut' }
-              : undefined
-          }
-        >
-          <path d={ridges[2].fillPath} fill={`url(#${uid}-ridge-3)`} />
-          <path
-            d={ridges[2].rimPath}
-            fill="none"
-            stroke="#22D3EE"
-            strokeWidth="1.3"
-            strokeOpacity="0.58"
-          />
-          <rect
-            x="0"
-            y="600"
-            width="390"
-            height="95"
-            fill={`url(#${uid}-haze-3)`}
-          />
-        </motion.g>
-
-        {/* Layer 4: Foreground ridge (cyan rim) */}
-        <motion.g
-          style={{ y: ridge4Y }}
-          animate={
-            isIntro && !isConstrained ? { x: [0, -11, 0] } : undefined
-          }
-          transition={
-            isIntro && !isConstrained
-              ? { duration: 10, repeat: Infinity, ease: 'easeInOut' }
-              : undefined
-          }
-        >
-          <path d={ridges[3].fillPath} fill={`url(#${uid}-ridge-4)`} />
-          <path
-            d={ridges[3].rimPath}
-            fill="none"
-            stroke="#22D3EE"
-            strokeWidth="1.5"
-            strokeOpacity="0.72"
-          />
-        </motion.g>
-      </svg>
-
-      {/* Vignette */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'radial-gradient(circle at 50% 38%, rgba(255,46,147,0.06) 0%, rgba(11,16,38,0.12) 48%, rgba(4,7,18,0.72) 100%)',
-        }}
-      />
+          {template === 'neon-sign' && (
+            <NeonSignBackdrop accent={accent} isConstrained={isConstrained} />
+          )}
+          {template === 'royal-gold' && <RoyalGoldBackdrop accent={accent} />}
+          {template === 'sunset-drive' && (
+            <SunsetDriveBackdrop accent={accent} isIntro={isIntro} />
+          )}
         </>
       ) : (
         <>
@@ -475,7 +298,7 @@ export function Poster({ variant, onEnter, overridePoster }: PosterProps) {
               aria-hidden="true"
               className="pointer-events-none absolute inset-0"
               style={{
-                background: `linear-gradient(180deg, rgba(8,12,31,${Math.min(0.95, activePoster.overlay * 0.9)}) 0%, rgba(11,16,38,${activePoster.overlay * 0.55}) 46%, rgba(6,9,23,${Math.min(0.96, activePoster.overlay * 1.05)}) 100%)`,
+                background: `linear-gradient(180deg, rgba(8,10,22,${Math.min(0.95, effectiveScrim * 0.92)}) 0%, rgba(10,12,26,${effectiveScrim * 0.62}) 46%, rgba(5,7,18,${Math.min(0.96, effectiveScrim * 1.08)}) 100%)`,
               }}
             />
           )}
@@ -484,141 +307,209 @@ export function Poster({ variant, onEnter, overridePoster }: PosterProps) {
 
       {effectiveMode !== 'full' && (
         <>
-          {/* 1px gold hairline frame inset 16px with corner ticks */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-4 border border-gold/35"
-          >
-            <span className="absolute -top-px -left-px h-3 w-3 border-t border-l border-gold/80" />
-            <span className="absolute -top-px -right-px h-3 w-3 border-t border-r border-gold/80" />
-            <span className="absolute -bottom-px -left-px h-3 w-3 border-b border-l border-gold/80" />
-            <span className="absolute -right-px -bottom-px h-3 w-3 border-r border-b border-gold/80" />
-          </div>
+          {/* Template decorative frame */}
+          {isNeonSign ? (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-4 rounded-xl border"
+              style={{
+                borderColor: accent.border,
+                boxShadow: `inset 0 0 18px ${accent.glowSoft}, 0 0 16px ${accent.glowSoft}`,
+              }}
+            />
+          ) : isRoyalGold ? (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-3.5 border border-gold/45"
+            >
+              <div className="absolute inset-1.5 border border-gold/25" />
+              <span className="absolute -top-1 -left-1 h-2.5 w-2.5 rotate-45 border border-gold bg-[#08090F]" />
+              <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rotate-45 border border-gold bg-[#08090F]" />
+              <span className="absolute -bottom-1 -left-1 h-2.5 w-2.5 rotate-45 border border-gold bg-[#08090F]" />
+              <span className="absolute -right-1 -bottom-1 h-2.5 w-2.5 rotate-45 border border-gold bg-[#08090F]" />
+            </div>
+          ) : (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-4 border border-gold/35"
+            >
+              <span className="absolute -top-px -left-px h-3 w-3 border-t border-l border-gold/80" />
+              <span className="absolute -top-px -right-px h-3 w-3 border-t border-r border-gold/80" />
+              <span className="absolute -bottom-px -left-px h-3 w-3 border-b border-l border-gold/80" />
+              <span className="absolute -right-px -bottom-px h-3 w-3 border-r border-b border-gold/80" />
+            </div>
+          )}
 
           {/* Poster Content */}
           <div
             className={
               isIntro
-                ? 'relative z-10 mx-auto flex h-full w-full max-w-[390px] flex-col items-center justify-between px-8 pt-[max(44px,env(safe-area-inset-top))] pb-[max(38px,env(safe-area-inset-bottom))] text-center'
-                : 'relative z-10 flex h-full w-full flex-col items-center justify-between px-7 py-7 text-center'
+                ? 'relative z-10 mx-auto flex h-full w-full max-w-[390px] flex-col items-center justify-between gap-2 px-7 pt-[max(42px,env(safe-area-inset-top))] pb-[max(34px,env(safe-area-inset-bottom))] text-center'
+                : 'relative z-10 flex h-full w-full flex-col items-center justify-between gap-2 px-6 py-6 text-center'
             }
           >
-            <p
-              aria-label={eyebrowText}
-              className="caps-label pt-2 text-[10.5px] tracking-[0.22em] text-ivory/90"
-            >
-              {eyebrowChars.map((ch, idx) => (
-                <motion.span
-                  key={`${ch}-${idx}`}
-                  initial={
-                    isIntro && !isConstrained ? { opacity: 0, y: 4 } : false
-                  }
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{
-                    duration: 0.35,
-                    delay: isIntro && !isConstrained ? 0.04 + idx * 0.014 : 0,
-                  }}
-                  className="inline-block"
+            {/* Top Kicker / Location slot */}
+            <div className="flex max-w-full flex-col items-center gap-0.5 pt-1">
+              {topLine.visible && (
+                <p
+                  aria-label={topLine.text}
+                  className="caps-label max-w-full break-words text-[10px] tracking-[0.2em] text-ivory/90"
                 >
-                  {ch === ' ' ? '\u00A0' : ch}
-                </motion.span>
-              ))}
-            </p>
+                  {topChars.map((ch, idx) => (
+                    <motion.span
+                      key={`${ch}-${idx}`}
+                      initial={
+                        isIntro && !isConstrained ? { opacity: 0, y: 4 } : false
+                      }
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{
+                        duration: 0.35,
+                        delay:
+                          isIntro && !isConstrained ? 0.04 + idx * 0.012 : 0,
+                      }}
+                      className="inline-block"
+                    >
+                      {ch === ' ' ? '\u00A0' : ch}
+                    </motion.span>
+                  ))}
+                </p>
+              )}
+
+              {secondaryTopLine && (
+                <p className="caps-label max-w-full break-words text-[9.5px] tracking-[0.22em] text-gold/80">
+                  {secondaryTopLine.text}
+                </p>
+              )}
+            </div>
 
             {/* Centerpiece Typography */}
-            <div className="my-auto flex flex-col items-center">
-              <div className="relative overflow-hidden px-3">
-                <motion.h1
+            <div className="my-auto flex max-w-full flex-col items-center">
+              {resolvedCopy.name.visible && (
+                <div className="relative max-w-full overflow-hidden px-2">
+                  <motion.h1
+                    initial={
+                      isIntro && !isConstrained ? { opacity: 0, y: 12 } : false
+                    }
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{
+                      duration: 0.5,
+                      delay: isIntro && !isConstrained ? 0.16 : 0,
+                    }}
+                    className={`font-display max-w-full break-words font-semibold italic leading-[1.06] tracking-tight ${
+                      isNeonSign
+                        ? isIntro && !isConstrained
+                          ? 'neon-sign'
+                          : 'neon-sign-static'
+                        : ''
+                    }`}
+                    style={nameStyle}
+                  >
+                    {resolvedCopy.name.text}
+                  </motion.h1>
+
+                  {(template === 'midnight-mountain' || isRoyalGold) &&
+                    !isConstrained && (
+                      <span
+                        aria-hidden="true"
+                        className="gold-shimmer-bar pointer-events-none absolute inset-y-0 left-0 w-10"
+                        style={{
+                          background:
+                            'linear-gradient(90deg, transparent 0%, rgba(255,248,225,0.42) 50%, transparent 100%)',
+                        }}
+                      />
+                    )}
+                </div>
+              )}
+
+              {isRoyalGold && (
+                <div className="my-2 flex items-center gap-2">
+                  <span className="h-px w-8 bg-gold/60" />
+                  <span
+                    className="h-1.5 w-1.5 rotate-45"
+                    style={{ backgroundColor: accent.hex }}
+                  />
+                  <span className="h-px w-8 bg-gold/60" />
+                </div>
+              )}
+
+              {resolvedCopy.title.visible && (
+                <div className="relative max-w-full overflow-hidden px-2">
+                  <motion.p
+                    initial={
+                      isIntro && !isConstrained ? { opacity: 0 } : false
+                    }
+                    animate={{ opacity: 1 }}
+                    transition={{
+                      duration: 0.45,
+                      delay: isIntro && !isConstrained ? 0.28 : 0,
+                    }}
+                    className={`${
+                      template === 'midnight-mountain'
+                        ? isIntro
+                          ? 'neon-sign mt-3 text-xs'
+                          : 'neon-sign-static mt-2 text-[10.5px]'
+                        : isIntro
+                          ? 'mt-2.5 text-xs'
+                          : 'mt-1.5 text-[10.5px]'
+                    } max-w-full break-words font-sans font-medium tracking-[0.26em] uppercase`}
+                    style={titleNeonStyle}
+                  >
+                    {resolvedCopy.title.text}
+                  </motion.p>
+
+                  {template === 'midnight-mountain' && !isConstrained && (
+                    <span
+                      aria-hidden="true"
+                      className="neon-sweep-bar pointer-events-none absolute inset-y-0 left-0 w-12"
+                      style={{
+                        background:
+                          'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.28) 50%, transparent 100%)',
+                      }}
+                    />
+                  )}
+                </div>
+              )}
+
+              {resolvedCopy.tagline.visible && (
+                <p className="mt-1.5 max-w-[280px] break-words text-[11px] leading-snug text-ivory/80">
+                  {resolvedCopy.tagline.text}
+                </p>
+              )}
+
+              {resolvedCopy.date.visible && (
+                <motion.p
                   initial={
-                    isIntro && !isConstrained ? { opacity: 0, y: 12 } : false
+                    isIntro && !isConstrained ? { opacity: 0, y: 10 } : false
                   }
                   animate={{ opacity: 1, y: 0 }}
                   transition={{
-                    duration: 0.5,
-                    delay: isIntro && !isConstrained ? 0.18 : 0,
-                  }}
-                  className="font-display font-semibold italic leading-[1.06] tracking-tight"
-                  style={{
-                    fontSize: isIntro
-                      ? 'clamp(2.6rem, 11vw, 3.35rem)'
-                      : '2.15rem',
-                    background:
-                      'linear-gradient(180deg, #FFF5DB 0%, #E7C873 55%, #BC8E2C 100%)',
-                    WebkitBackgroundClip: 'text',
-                    WebkitTextFillColor: 'transparent',
-                    filter: 'drop-shadow(0 6px 20px rgba(0, 0, 0, 0.45))',
-                  }}
-                >
-                  {settings.groom}
-                </motion.h1>
-
-                {/* Gold-foil shimmer every ~8s (transform + opacity only) */}
-                {!isConstrained && (
-                  <span
-                    aria-hidden="true"
-                    className="gold-shimmer-bar pointer-events-none absolute inset-y-0 left-0 w-10"
-                    style={{
-                      background:
-                        'linear-gradient(90deg, transparent 0%, rgba(255,248,225,0.42) 50%, transparent 100%)',
-                    }}
-                  />
-                )}
-              </div>
-
-              <div className="relative overflow-hidden px-2">
-                <motion.p
-                  initial={isIntro && !isConstrained ? { opacity: 0 } : false}
-                  animate={{ opacity: 1 }}
-                  transition={{
                     duration: 0.45,
-                    delay: isIntro && !isConstrained ? 0.32 : 0,
+                    delay: isIntro && !isConstrained ? 0.38 : 0,
                   }}
-                  className={`${
-                    isIntro
-                      ? 'neon-sign mt-4 text-xs'
-                      : 'neon-sign-static mt-2.5 text-[10.5px]'
-                  } font-sans font-medium tracking-[0.3em] uppercase`}
+                  className={`tabular-lining font-display max-w-full break-words font-medium tracking-[0.06em] text-ivory ${
+                    isIntro ? 'mt-5 text-3xl' : 'mt-3 text-xl'
+                  }`}
                 >
-                  {posterSubtitle}
+                  {resolvedCopy.date.text}
                 </motion.p>
+              )}
 
-                {/* Slow light sweep across neon sign (transform + opacity only) */}
-                {!isConstrained && (
-                  <span
-                    aria-hidden="true"
-                    className="neon-sweep-bar pointer-events-none absolute inset-y-0 left-0 w-12"
-                    style={{
-                      background:
-                        'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.28) 50%, transparent 100%)',
-                    }}
-                  />
-                )}
-              </div>
-
-              <motion.p
-                initial={
-                  isIntro && !isConstrained ? { opacity: 0, y: 10 } : false
-                }
-                animate={{ opacity: 1, y: 0 }}
-                transition={{
-                  duration: 0.45,
-                  delay: isIntro && !isConstrained ? 0.42 : 0,
-                }}
-                className={`tabular-lining font-display font-medium tracking-[0.06em] text-ivory ${
-                  isIntro ? 'mt-7 text-3xl' : 'mt-4 text-xl'
-                }`}
-              >
-                {dateLabel}
-              </motion.p>
+              {bottomLocationLine && (
+                <p className="caps-label mt-1.5 max-w-full break-words text-[9.5px] tracking-[0.18em] text-muted">
+                  {bottomLocationLine.text}
+                </p>
+              )}
             </div>
 
             {/* Footer */}
-            <div className="flex flex-col items-center gap-3 pb-1">
-              <p className="caps-label text-[10px] tracking-[0.2em] text-gold/95">
-                {footerText}
-              </p>
+            <div className="flex max-w-full flex-col items-center gap-2 pb-1">
+              {resolvedCopy.footer.visible && (
+                <p className="caps-label max-w-full break-words text-[9.5px] tracking-[0.18em] text-gold/95">
+                  {resolvedCopy.footer.text}
+                </p>
+              )}
 
-              {isIntro && (
+              {isIntro && resolvedCopy.cta.visible && (
                 <motion.button
                   type="button"
                   onClick={(e) => {
@@ -633,8 +524,11 @@ export function Poster({ variant, onEnter, overridePoster }: PosterProps) {
                   }
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 py-2 text-[11px] font-medium tracking-[0.2em] text-ivory/85 uppercase transition-colors hover:text-ivory"
                 >
-                  <ChevronUp size={14} className="text-cyan" />
-                  <span>{swipePrompt}</span>
+                  <ChevronUp
+                    size={14}
+                    style={{ color: accent.hex }}
+                  />
+                  <span>{resolvedCopy.cta.text}</span>
                 </motion.button>
               )}
             </div>
@@ -646,7 +540,7 @@ export function Poster({ variant, onEnter, overridePoster }: PosterProps) {
         <div className="relative z-10 mt-auto flex justify-center pb-[max(24px,env(safe-area-inset-bottom))]">
           <button
             type="button"
-            aria-label="Enter"
+            aria-label={resolvedCopy.cta.text || 'Enter'}
             onClick={(e) => {
               e.stopPropagation()
               onEnter?.()

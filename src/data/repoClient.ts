@@ -24,6 +24,13 @@ function createDevMockRepoProxy(): TripRepo {
     getSchedule: async () => (await load()).getSchedule(),
     getOfficialImages: async () => (await load()).getOfficialImages(),
     getCharges: async (guestId) => (await load()).getCharges(guestId),
+    getChargeBalances: async (guestId) =>
+      (await load()).getChargeBalances(guestId),
+    listPayments: async (guestId) => (await load()).listPayments(guestId),
+    submitPayment: async (input) => (await load()).submitPayment(input),
+    updateMyPayment: async (input) => (await load()).updateMyPayment(input),
+    deleteMyPayment: async (paymentId) =>
+      (await load()).deleteMyPayment(paymentId),
     markChargePaid: async (chargeId) => (await load()).markChargePaid(chargeId),
     getPolls: async () => (await load()).getPolls(),
     castVote: async (pollId, optionId, guestId) =>
@@ -32,6 +39,8 @@ function createDevMockRepoProxy(): TripRepo {
     uploadPhoto: async (input) => (await load()).uploadPhoto(input),
     deletePhoto: async (photoId, guestId) =>
       (await load()).deletePhoto(photoId, guestId),
+    setMyPhoto: async (guestId, file, previousPath) =>
+      (await load()).setMyPhoto(guestId, file, previousPath),
   }
 }
 

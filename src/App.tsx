@@ -1,9 +1,11 @@
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
-import { Suspense, lazy, useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router'
 import { DevSessionBar } from './components/DevSessionBar'
+import { InstallSheet } from './components/InstallSheet'
 import { LoginSheet } from './components/LoginSheet'
 import { Poster } from './components/Poster'
+import { ProfileMenu } from './components/ProfileMenu'
 import { TabBar } from './components/TabBar'
 import {
   SessionProvider,
@@ -12,8 +14,14 @@ import {
   TripSettingsProvider,
   useNeonNight,
   useSession,
+  useToast,
 } from './data'
 import { usePerfBudget } from './lib/perf'
+import {
+  consumeSwUpdatedFlag,
+  shouldAutoShowInstallPrompt,
+  syncManifestCode,
+} from './lib/pwa'
 import { HomeScreen } from './screens/HomeScreen'
 import { MomentsScreen } from './screens/MomentsScreen'
 import { PayScreen } from './screens/PayScreen'
@@ -91,15 +99,104 @@ function AppShell() {
   const location = useLocation()
   const isAdminRoute = location.pathname.startsWith('/admin')
   const [showIntro, setShowIntro] = useState<boolean>(() => shouldShowIntro())
-  const { isLoggedIn, prefillCode, openLoginSheet } = useSession()
+  const {
+    isLoggedIn,
+    sessionChecked,
+    hasUrlCode,
+    rememberedCode,
+    isLoginSheetOpen,
+    isProfileMenuOpen,
+    isInstallSheetOpen,
+    openLoginSheet,
+    openInstallSheet,
+    setLastGuestRoute,
+  } = useSession()
+  const { showToast } = useToast()
   const { isNeonNight } = useNeonNight()
   const { isConstrained } = usePerfBudget()
+  const didNotifyInitialStatusRef = useRef(false)
+  const didAutoTriggerInstallRef = useRef(false)
 
   useEffect(() => {
-    if (!isAdminRoute && !showIntro && !isLoggedIn && prefillCode) {
+    if (!isAdminRoute) {
+      setLastGuestRoute(`${location.pathname}${location.search}`)
+    }
+  }, [isAdminRoute, location.pathname, location.search, setLastGuestRoute])
+
+  useEffect(() => {
+    if (didNotifyInitialStatusRef.current) return
+    didNotifyInitialStatusRef.current = true
+    if (consumeSwUpdatedFlag()) {
+      showToast('Updated', 'info')
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      showToast('Offline - showing saved info', 'info')
+    }
+  }, [showToast])
+
+  useEffect(() => {
+    const handleOffline = () => {
+      showToast('Offline - showing saved info', 'info')
+    }
+    window.addEventListener('offline', handleOffline)
+    return () => {
+      window.removeEventListener('offline', handleOffline)
+    }
+  }, [showToast])
+
+  useEffect(() => {
+    if (
+      !isAdminRoute &&
+      !showIntro &&
+      sessionChecked &&
+      !isLoggedIn &&
+      hasUrlCode
+    ) {
       openLoginSheet()
     }
-  }, [isAdminRoute, showIntro, isLoggedIn, prefillCode, openLoginSheet])
+  }, [
+    isAdminRoute,
+    showIntro,
+    sessionChecked,
+    isLoggedIn,
+    hasUrlCode,
+    openLoginSheet,
+  ])
+
+  useEffect(() => {
+    if (
+      didAutoTriggerInstallRef.current ||
+      isAdminRoute ||
+      showIntro ||
+      !sessionChecked ||
+      isLoginSheetOpen ||
+      isProfileMenuOpen ||
+      isInstallSheetOpen
+    ) {
+      return
+    }
+    if (!shouldAutoShowInstallPrompt()) {
+      didAutoTriggerInstallRef.current = true
+      return
+    }
+    const timer = window.setTimeout(() => {
+      didAutoTriggerInstallRef.current = true
+      syncManifestCode(rememberedCode)
+      openInstallSheet()
+    }, 900)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [
+    isAdminRoute,
+    showIntro,
+    sessionChecked,
+    isLoginSheetOpen,
+    isProfileMenuOpen,
+    isInstallSheetOpen,
+    rememberedCode,
+    openInstallSheet,
+  ])
 
   const handleEnter = () => {
     markIntroSeen()
@@ -143,6 +240,12 @@ function AppShell() {
 
           {/* Shared 8-box invite code sheet */}
           <LoginSheet />
+
+          {/* Profile & account menu sheet */}
+          <ProfileMenu />
+
+          {/* Add to Home Screen install sheet */}
+          <InstallSheet />
 
           {/* First-visit full-bleed poster intro (once per 12h per device) */}
           <AnimatePresence>

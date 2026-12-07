@@ -1,8 +1,11 @@
 import {
   Crosshair,
+  Eye,
+  EyeOff,
   ImagePlus,
   Loader2,
   Replace,
+  RotateCcw,
   Save,
   Sparkles,
   Trash2,
@@ -10,16 +13,40 @@ import {
 import { useRef, useState, type ChangeEvent, type MouseEvent } from 'react'
 import {
   useToast,
+  useTripSettings,
   useTripSettingsRefresh,
   type AppearanceSettings,
   type CoverSlotKey,
   type ImagePlacement,
+  type PosterAccent,
+  type PosterCopyKey,
   type PosterMode,
+  type PosterTemplateId,
 } from '../../data'
 import { adminRepo } from '../../data/adminRepo'
 import { mapRpcError } from '../../lib/errors'
-import { resolveCoverUrl } from '../../lib/siteConfig'
+import {
+  POSTER_ACCENT_PALETTES,
+  POSTER_COPY_FIELD_LABELS,
+  POSTER_TEMPLATE_META,
+  getAutoPosterLine,
+} from '../../lib/posterCopy'
+import {
+  POSTER_ACCENTS,
+  POSTER_COPY_KEYS,
+  createDefaultPosterAppearance,
+  resolveCoverUrl,
+} from '../../lib/siteConfig'
+import { useText } from '../../lib/texts'
 import { Poster } from '../Poster'
+import {
+  ADMIN_CARD_CLASS,
+  ADMIN_DANGER_BTN_CLASS,
+  ADMIN_INPUT_CLASS,
+  ADMIN_PRIMARY_BTN_CLASS,
+  ADMIN_SECONDARY_BTN_CLASS,
+  AdminAccordionRow,
+} from './AdminPrimitives'
 
 interface AdminAppearanceTabProps {
   appearance: AppearanceSettings
@@ -35,13 +62,13 @@ const COVER_SLOTS: Array<{
   {
     key: 'stay',
     title: 'Stay Covers',
-    hint: 'Up to 4 photos. First image tints the Home Stay tile; all show in StaySheet.',
+    hint: 'Up to 4 photos. First tints Home Stay; all show in Stay sheet.',
     max: 4,
   },
   {
     key: 'countdown',
     title: 'Countdown Cover',
-    hint: 'Subtle photo backdrop behind the Home countdown tile.',
+    hint: 'Subtle photo backdrop behind Home countdown tile.',
     max: 1,
   },
   {
@@ -72,7 +99,7 @@ const POSTER_MODES: Array<{
   {
     id: 'generated',
     label: 'Generated',
-    desc: 'SVG stars & neon ridges',
+    desc: 'Pure SVG/CSS template',
   },
   {
     id: 'full',
@@ -82,9 +109,85 @@ const POSTER_MODES: Array<{
   {
     id: 'photo',
     label: 'Photo background',
-    desc: 'Photo + scrim + title/dates',
+    desc: 'Photo + scrim + template text',
   },
 ]
+
+function TemplateMiniThumb({
+  template,
+  accentHex,
+}: {
+  template: PosterTemplateId
+  accentHex: string
+}) {
+  if (template === 'neon-sign') {
+    return (
+      <div
+        aria-hidden="true"
+        className="relative flex h-14 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-[#07070D]"
+        style={{
+          borderColor: accentHex,
+          boxShadow: `inset 0 0 8px ${accentHex}44`,
+        }}
+      >
+        <span
+          className="font-display text-sm font-semibold italic"
+          style={{
+            color: '#F4F1EA',
+            textShadow: `0 0 6px ${accentHex}`,
+          }}
+        >
+          M
+        </span>
+      </div>
+    )
+  }
+  if (template === 'royal-gold') {
+    return (
+      <div
+        aria-hidden="true"
+        className="relative flex h-14 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-gold/60 bg-[#08090F]"
+      >
+        <span
+          className="pointer-events-none absolute inset-1 border border-gold/30"
+        />
+        <span className="font-display text-sm font-semibold italic text-[#E7C873]">
+          M
+        </span>
+      </div>
+    )
+  }
+  if (template === 'sunset-drive') {
+    return (
+      <div
+        aria-hidden="true"
+        className="relative flex h-14 w-11 shrink-0 flex-col items-center justify-end overflow-hidden rounded-lg border border-white/15 pb-1.5"
+        style={{
+          background:
+            'linear-gradient(180deg, #160828 0%, #7C1D60 55%, #FF7A59 74%, #090616 76%, #090616 100%)',
+        }}
+      >
+        <span className="mb-1 h-4 w-4 rounded-full bg-gradient-to-b from-[#FFF0B8] to-[#FF2E93] opacity-90" />
+        <span
+          className="h-0.5 w-6 rounded-full"
+          style={{ backgroundColor: accentHex }}
+        />
+      </div>
+    )
+  }
+  return (
+    <div
+      aria-hidden="true"
+      className="relative flex h-14 w-11 shrink-0 flex-col items-center justify-center overflow-hidden rounded-lg border border-gold/40 bg-gradient-to-b from-[#080C1F] via-[#121A3D] to-[#1B1B4B]"
+    >
+      <span className="absolute top-1.5 right-2 h-2 w-2 rounded-full bg-[#F9EDD0]/80" />
+      <span className="font-display text-sm font-semibold italic text-[#E7C873]">
+        M
+      </span>
+      <span className="mt-1 h-px w-5 bg-cyan/70" />
+    </div>
+  )
+}
 
 function FocalPreview({
   url,
@@ -126,7 +229,7 @@ function FocalPreview({
           onPickFocal(50, 50)
         }
       }}
-      className="relative aspect-[16/10] w-full cursor-crosshair overflow-hidden rounded-xl border border-gold/30 bg-bg2 select-none"
+      className="relative aspect-[16/10] w-full cursor-crosshair overflow-hidden rounded-xl border border-white/15 bg-[#0B1026] select-none"
     >
       <img
         src={url}
@@ -144,7 +247,7 @@ function FocalPreview({
       <span
         aria-hidden="true"
         style={{ left: `${focalX}%`, top: `${focalY}%` }}
-        className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border border-cyan bg-bg/80 p-1 text-cyan shadow-[0_0_10px_rgba(34,211,238,0.6)]"
+        className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border border-cyan bg-[#0B1026]/90 p-1 text-cyan"
       >
         <Crosshair size={12} />
       </span>
@@ -158,7 +261,15 @@ export function AdminAppearanceTab({
 }: AdminAppearanceTabProps) {
   const { showToast } = useToast()
   const refreshSettings = useTripSettingsRefresh()
+  const settings = useTripSettings()
+  const homeTagline = useText('home.tagline')
+  const posterSubtitle = useText('poster.subtitle')
+  const inviteLabel = useText('poster.inviteLabel')
+  const swipePrompt = useText('poster.swipePrompt')
 
+  const [openKey, setOpenKey] = useState<'poster' | CoverSlotKey | null>(
+    'poster',
+  )
   const [draft, setDraft] = useState<AppearanceSettings>(appearance)
   const [busySlot, setBusySlot] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -212,6 +323,7 @@ export function AdminAppearanceTab({
       const nextAppearance: AppearanceSettings = {
         ...draft,
         poster: {
+          ...draft.poster,
           mode: nextMode,
           path: uploaded.path,
           focalX: 50,
@@ -372,17 +484,87 @@ export function AdminAppearanceTab({
   }
 
   const posterUrl = resolveCoverUrl(draft.poster.path)
+  const activeAccent = POSTER_ACCENT_PALETTES[draft.poster.accent]
+  const autoFallbacks = {
+    homeTagline,
+    posterSubtitle,
+    inviteLabel,
+    swipePrompt,
+  }
+
+  const handleSelectTemplate = (templateId: PosterTemplateId) => {
+    setDraft((prev) => {
+      const currentLocation = prev.poster.copy.location
+      const nextLocation =
+        currentLocation.mode === 'auto'
+          ? {
+              ...currentLocation,
+              visible: templateId === 'midnight-mountain',
+            }
+          : currentLocation
+
+      return {
+        ...prev,
+        poster: {
+          ...prev.poster,
+          template: templateId,
+          copy: {
+            ...prev.poster.copy,
+            location: nextLocation,
+          },
+        },
+      }
+    })
+  }
+
+  const handleSelectAccent = (accent: PosterAccent) => {
+    setDraft((prev) => ({
+      ...prev,
+      poster: { ...prev.poster, accent },
+    }))
+  }
+
+  const handleUpdateCopyField = (
+    key: PosterCopyKey,
+    patch: Partial<AppearanceSettings['poster']['copy'][PosterCopyKey]>,
+  ) => {
+    setDraft((prev) => ({
+      ...prev,
+      poster: {
+        ...prev.poster,
+        copy: {
+          ...prev.poster.copy,
+          [key]: {
+            ...prev.poster.copy[key],
+            ...patch,
+          },
+        },
+      },
+    }))
+  }
+
+  const handleResetPoster = () => {
+    const defaults = createDefaultPosterAppearance()
+    setDraft((prev) => ({
+      ...prev,
+      poster: {
+        ...defaults,
+        path: prev.poster.path,
+        mode: prev.poster.mode === 'full' && prev.poster.path ? 'full' : defaults.mode,
+      },
+    }))
+    showToast('Poster template & copy reset (save changes to publish).', 'info')
+  }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div>
-          <h2 className="font-display text-xl font-semibold text-ivory">
+          <h2 className="hidden text-xl font-semibold text-ivory md:block">
             Poster & Section Covers
           </h2>
-          <p className="text-xs text-muted">
-            Public imagery loaded without login. Save after adjusting focal
-            points or scrims.
+          <p className="text-sm text-muted">
+            Tap any section to upload artwork, focal points, or scrims.
           </p>
         </div>
 
@@ -390,73 +572,88 @@ export function AdminAppearanceTab({
           type="button"
           disabled={saving || Boolean(busySlot)}
           onClick={() => void handleSaveManual()}
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-cyan/55 bg-cyan/18 px-4 text-xs font-semibold text-ivory hover:bg-cyan/26 disabled:opacity-50"
+          className={ADMIN_PRIMARY_BTN_CLASS}
         >
-          <Save size={14} className="text-cyan" />
-          <span>{saving ? 'Saving...' : 'Save appearance'}</span>
+          <Save size={15} />
+          <span>{saving ? 'Saving...' : 'Save changes'}</span>
         </button>
       </div>
 
-      {/* Poster Configuration Card */}
-      <section className="glass-card space-y-5 p-4 sm:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="caps-label flex items-center gap-1.5 text-gold">
-              <Sparkles size={12} className="text-magenta" />
-              <span>Hero & Intro Poster</span>
-            </p>
-            <h3 className="mt-1 font-display text-lg font-semibold text-ivory">
-              Poster Mode & Artwork
-            </h3>
-            <p className="text-xs text-muted">
-              Max 2400px, quality 0.9 (&lt; 3 MB). Both intro splash and home
-              hero use this mode.
-            </p>
-          </div>
+      {/* Shared hidden file inputs */}
+      <input
+        ref={posterFileRef}
+        type="file"
+        accept="image/*"
+        onChange={(e) => void handlePosterUpload(e)}
+        className="sr-only"
+      />
+      <input
+        ref={(el) => {
+          coverFileRefs.current.shared = el
+        }}
+        type="file"
+        accept="image/*"
+        onChange={(e) => void handleCoverUpload(e)}
+        className="sr-only"
+      />
 
-          <input
-            ref={posterFileRef}
-            type="file"
-            accept="image/*"
-            onChange={(e) => void handlePosterUpload(e)}
-            className="sr-only"
-          />
+      {/* Poster Configuration */}
+      <AdminAccordionRow
+        expanded={openKey === 'poster'}
+        onToggle={() =>
+          setOpenKey((prev) => (prev === 'poster' ? null : 'poster'))
+        }
+        title="Poster & Intro Artwork"
+        subtitle={`Mode: ${POSTER_MODES.find((m) => m.id === draft.poster.mode)?.label ?? draft.poster.mode}`}
+        leading={
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-[#0B1026] text-cyan">
+            <Sparkles size={17} />
+          </span>
+        }
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={busySlot === 'poster'}
+            onClick={() => posterFileRef.current?.click()}
+            className={ADMIN_PRIMARY_BTN_CLASS}
+          >
+            {busySlot === 'poster' ? (
+              <Loader2 size={15} className="animate-spin" />
+            ) : draft.poster.path ? (
+              <Replace size={15} />
+            ) : (
+              <ImagePlus size={15} />
+            )}
+            <span>
+              {busySlot === 'poster'
+                ? 'Uploading...'
+                : draft.poster.path
+                  ? 'Replace poster'
+                  : 'Upload poster'}
+            </span>
+          </button>
 
-          <div className="flex flex-wrap items-center gap-2">
+          {draft.poster.path && (
             <button
               type="button"
               disabled={busySlot === 'poster'}
-              onClick={() => posterFileRef.current?.click()}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-cyan/50 bg-cyan/15 px-3.5 text-xs font-semibold text-ivory hover:bg-cyan/22 disabled:opacity-50"
+              onClick={() => void handleRemovePoster()}
+              className={ADMIN_DANGER_BTN_CLASS}
             >
-              {busySlot === 'poster' ? (
-                <Loader2 size={14} className="animate-spin text-cyan" />
-              ) : draft.poster.path ? (
-                <Replace size={14} className="text-cyan" />
-              ) : (
-                <ImagePlus size={14} className="text-cyan" />
-              )}
-              <span>
-                {busySlot === 'poster'
-                  ? 'Uploading...'
-                  : draft.poster.path
-                    ? 'Replace poster'
-                    : 'Upload poster'}
-              </span>
+              <Trash2 size={14} />
+              <span>Remove</span>
             </button>
+          )}
 
-            {draft.poster.path && (
-              <button
-                type="button"
-                disabled={busySlot === 'poster'}
-                onClick={() => void handleRemovePoster()}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-coral/40 bg-coral/12 px-3 text-xs font-medium text-coral hover:bg-coral/22 disabled:opacity-50"
-              >
-                <Trash2 size={14} />
-                <span>Remove</span>
-              </button>
-            )}
-          </div>
+          <button
+            type="button"
+            onClick={handleResetPoster}
+            className={ADMIN_SECONDARY_BTN_CLASS}
+          >
+            <RotateCcw size={14} className="text-muted" />
+            <span>Reset to defaults</span>
+          </button>
         </div>
 
         {/* Mode selector */}
@@ -475,28 +672,91 @@ export function AdminAppearanceTab({
                     poster: { ...prev.poster, mode: m.id },
                   }))
                 }
-                className={`min-h-[48px] rounded-xl border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                className={`min-h-[52px] rounded-xl border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                   active
-                    ? 'border-cyan/55 bg-cyan/16 text-ivory'
-                    : 'border-white/15 bg-white/[0.03] text-muted hover:text-ivory'
+                    ? 'border-cyan bg-cyan/12 text-ivory'
+                    : 'border-white/12 bg-[#0B1026] text-muted hover:text-ivory'
                 }`}
               >
-                <p className="text-xs font-semibold text-ivory">{m.label}</p>
-                <p className="mt-0.5 text-[11px] text-muted">{m.desc}</p>
+                <p className="text-sm font-semibold text-ivory">{m.label}</p>
+                <p className="mt-0.5 text-xs text-muted">{m.desc}</p>
               </button>
             )
           })}
         </div>
 
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[330px_1fr]">
-          {/* Phone frame live preview */}
-          <div className="mx-auto w-full max-w-[330px] rounded-[34px] border-2 border-gold/35 bg-bg p-3 shadow-[0_18px_40px_rgba(0,0,0,0.55)]">
-            <div className="mb-2 flex justify-center">
-              <span className="h-1.5 w-14 rounded-full bg-white/15" />
-            </div>
+        {/* Template picker */}
+        <div className="space-y-2">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">
+            Poster template
+          </p>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {POSTER_TEMPLATE_META.map((tpl) => {
+              const selected = draft.poster.template === tpl.id
+              return (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => handleSelectTemplate(tpl.id)}
+                  className={`flex min-h-[68px] items-center gap-3 rounded-xl border p-2.5 text-left transition-colors ${
+                    selected
+                      ? 'border-cyan bg-cyan/12 text-ivory'
+                      : 'border-white/12 bg-[#0B1026] text-muted hover:text-ivory'
+                  }`}
+                >
+                  <TemplateMiniThumb
+                    template={tpl.id}
+                    accentHex={activeAccent.hex}
+                  />
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-ivory">
+                      {tpl.label}
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted">{tpl.subtitle}</p>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* Accent color picker */}
+        <div className="space-y-2">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">
+            Accent color
+          </p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {POSTER_ACCENTS.map((acc) => {
+              const pal = POSTER_ACCENT_PALETTES[acc]
+              const selected = draft.poster.accent === acc
+              return (
+                <button
+                  key={acc}
+                  type="button"
+                  onClick={() => handleSelectAccent(acc)}
+                  className={`flex min-h-[44px] items-center gap-2.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
+                    selected
+                      ? 'border-cyan bg-cyan/12 text-ivory'
+                      : 'border-white/12 bg-[#0B1026] text-muted hover:text-ivory'
+                  }`}
+                >
+                  <span
+                    className="h-3.5 w-3.5 shrink-0 rounded-full border border-white/25"
+                    style={{ backgroundColor: pal.hex }}
+                  />
+                  <span>{pal.label}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[310px_1fr]">
+          {/* Phone preview */}
+          <div className="mx-auto w-full max-w-[310px] self-start rounded-[28px] border border-white/15 bg-[#0B1026] p-2.5">
             <div
               onClick={handlePosterFocalTap}
-              className={`relative overflow-hidden rounded-[24px] ${
+              className={`relative overflow-hidden rounded-[22px] ${
                 draft.poster.mode !== 'generated' && posterUrl
                   ? 'cursor-crosshair'
                   : ''
@@ -510,7 +770,7 @@ export function AdminAppearanceTab({
                     left: `${draft.poster.focalX}%`,
                     top: `${draft.poster.focalY}%`,
                   }}
-                  className="pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-1/2 rounded-full border border-cyan bg-bg/85 p-1 text-cyan shadow-[0_0_10px_rgba(34,211,238,0.65)]"
+                  className="pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-1/2 rounded-full border border-cyan bg-[#0B1026]/90 p-1 text-cyan"
                 >
                   <Crosshair size={12} />
                 </span>
@@ -519,24 +779,24 @@ export function AdminAppearanceTab({
           </div>
 
           {/* Controls */}
-          <div className="flex flex-col justify-center space-y-4">
-            {draft.poster.mode !== 'generated' && posterUrl ? (
+          <div className="space-y-3">
+            {draft.poster.mode !== 'generated' && posterUrl && (
               <>
-                <div className="rounded-xl border border-white/12 bg-bg/60 p-3.5 text-xs text-muted">
+                <div className="rounded-xl border border-white/10 bg-[#0B1026] p-3.5 text-sm text-muted">
                   <p className="font-medium text-ivory">
                     Focal point: {draft.poster.focalX}% × {draft.poster.focalY}%
                   </p>
-                  <p className="mt-1">
+                  <p className="mt-1 text-xs">
                     Tap anywhere on the phone preview to reposition the focal
                     point.
                   </p>
                 </div>
 
                 {draft.poster.mode === 'photo' && (
-                  <div className="space-y-2 rounded-xl border border-white/12 bg-bg/60 p-3.5">
-                    <div className="flex items-center justify-between text-xs">
+                  <div className="space-y-2 rounded-xl border border-white/10 bg-[#0B1026] p-3.5">
+                    <div className="flex items-center justify-between text-sm">
                       <span className="font-medium text-ivory">
-                        Scrim overlay strength
+                        Scrim overlay
                       </span>
                       <span className="tabular-lining font-semibold text-cyan">
                         {Math.round(draft.poster.overlay * 100)}%
@@ -560,194 +820,292 @@ export function AdminAppearanceTab({
                       className="w-full accent-[#22D3EE]"
                     />
                     {suggestedNote.poster && (
-                      <p className="text-[11px] text-gold">
+                      <p className="text-xs text-muted">
                         {suggestedNote.poster}
                       </p>
                     )}
                   </div>
                 )}
               </>
-            ) : (
-              <div className="rounded-xl border border-white/12 bg-bg/60 p-4 text-xs text-muted">
-                Using the built-in Midnight Mountain Neon SVG poster. Upload an
-                image above to enable <strong>Full poster image</strong> or{' '}
-                <strong>Photo background</strong> modes.
-              </div>
             )}
-          </div>
-        </div>
-      </section>
 
-      {/* Shared hidden file input for cover slots */}
-      <input
-        ref={(el) => {
-          coverFileRefs.current.shared = el
-        }}
-        type="file"
-        accept="image/*"
-        onChange={(e) => void handleCoverUpload(e)}
-        className="sr-only"
-      />
-
-      {/* Cover Slots */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {COVER_SLOTS.map((slotCfg) => {
-          const list = draft.covers[slotCfg.key]
-          const canAdd = list.length < slotCfg.max
-
-          return (
-            <section key={slotCfg.key} className="glass-card space-y-3 p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h3 className="font-display text-lg font-semibold text-ivory">
-                    {slotCfg.title}
-                  </h3>
-                  <p className="text-xs text-muted">{slotCfg.hint}</p>
-                </div>
-
-                {canAdd && (
-                  <button
-                    type="button"
-                    disabled={Boolean(busySlot)}
-                    onClick={() => {
-                      replaceTargetRef.current = {
-                        slot: slotCfg.key,
-                        index: null,
-                      }
-                      coverFileRefs.current.shared?.click()
-                    }}
-                    className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border border-cyan/45 bg-cyan/14 px-3 text-xs font-medium text-ivory hover:bg-cyan/22 disabled:opacity-50"
-                  >
-                    {busySlot === `${slotCfg.key}-new` ? (
-                      <Loader2 size={13} className="animate-spin text-cyan" />
-                    ) : (
-                      <ImagePlus size={13} className="text-cyan" />
-                    )}
-                    <span>
-                      Add ({list.length}/{slotCfg.max})
-                    </span>
-                  </button>
-                )}
-              </div>
-
-              {list.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-white/15 bg-bg/40 p-4 text-center text-xs text-muted">
-                  No cover uploaded yet.
+            {/* Poster Text Field List */}
+            {draft.poster.mode !== 'full' && (
+              <div className="space-y-2 rounded-xl border border-white/10 bg-[#0B1026] p-3.5">
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted">
+                  Poster text lines
                 </p>
-              ) : (
-                <div className="space-y-3">
-                  {list.map((item, idx) => {
-                    const url = resolveCoverUrl(item.path)
-                    const itemBusy = busySlot === `${slotCfg.key}-${idx}`
-                    const noteKey = `${slotCfg.key}-${idx}`
+
+                <div className="space-y-2.5">
+                  {POSTER_COPY_KEYS.map((key) => {
+                    const fieldCfg = draft.poster.copy[key]
+                    const meta = POSTER_COPY_FIELD_LABELS[key]
+                    const autoPreview = getAutoPosterLine(
+                      key,
+                      settings,
+                      autoFallbacks,
+                    )
 
                     return (
                       <div
-                        key={item.path}
-                        className="space-y-2.5 rounded-xl border border-white/12 bg-bg/55 p-3"
+                        key={key}
+                        className={`space-y-2 rounded-xl border p-2.5 ${
+                          fieldCfg.visible
+                            ? 'border-white/12 bg-[#11162B]'
+                            : 'border-white/8 bg-[#11162B]/45 opacity-65'
+                        }`}
                       >
-                        {url && (
-                          <FocalPreview
-                            url={url}
-                            focalX={item.focalX}
-                            focalY={item.focalY}
-                            overlay={item.overlay}
-                            label={`${slotCfg.title} ${idx + 1}`}
-                            onPickFocal={(focalX, focalY) =>
-                              setDraft((prev) => ({
-                                ...prev,
-                                covers: {
-                                  ...prev.covers,
-                                  [slotCfg.key]: prev.covers[slotCfg.key].map(
-                                    (c, i) =>
-                                      i === idx ? { ...c, focalX, focalY } : c,
-                                  ),
-                                },
-                              }))
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-ivory">
+                            {meta.label}
+                          </span>
+
+                          <div className="flex items-center gap-1.5">
+                            <div className="inline-flex rounded-lg border border-white/12 bg-[#0B1026] p-0.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleUpdateCopyField(key, { mode: 'auto' })
+                                }
+                                className={`min-h-[34px] rounded-md px-2.5 text-xs font-medium ${
+                                  fieldCfg.mode === 'auto'
+                                    ? 'bg-cyan text-[#0B1026]'
+                                    : 'text-muted hover:text-ivory'
+                                }`}
+                              >
+                                Auto
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleUpdateCopyField(key, {
+                                    mode: 'custom',
+                                    custom: fieldCfg.custom || autoPreview,
+                                  })
+                                }
+                                className={`min-h-[34px] rounded-md px-2.5 text-xs font-medium ${
+                                  fieldCfg.mode === 'custom'
+                                    ? 'bg-cyan text-[#0B1026]'
+                                    : 'text-muted hover:text-ivory'
+                                }`}
+                              >
+                                Custom
+                              </button>
+                            </div>
+
+                            <button
+                              type="button"
+                              aria-label={`${fieldCfg.visible ? 'Hide' : 'Show'} ${meta.label}`}
+                              aria-pressed={fieldCfg.visible}
+                              onClick={() =>
+                                handleUpdateCopyField(key, {
+                                  visible: !fieldCfg.visible,
+                                })
+                              }
+                              className={`flex h-9 w-9 items-center justify-center rounded-lg border transition-colors ${
+                                fieldCfg.visible
+                                  ? 'border-teal/45 bg-teal/15 text-teal'
+                                  : 'border-white/15 bg-[#0B1026] text-muted'
+                              }`}
+                            >
+                              {fieldCfg.visible ? (
+                                <Eye size={14} />
+                              ) : (
+                                <EyeOff size={14} />
+                              )}
+                            </button>
+                          </div>
+                        </div>
+
+                        {fieldCfg.mode === 'auto' ? (
+                          <p className="truncate text-xs text-muted">
+                            Auto: <span className="text-ivory/80">{autoPreview}</span>
+                          </p>
+                        ) : (
+                          <input
+                            type="text"
+                            value={fieldCfg.custom}
+                            onChange={(e) =>
+                              handleUpdateCopyField(key, {
+                                custom: e.target.value,
+                              })
                             }
+                            placeholder={meta.placeholder}
+                            className={ADMIN_INPUT_CLASS}
                           />
                         )}
-
-                        <div className="space-y-1">
-                          <div className="flex items-center justify-between text-[11px] text-muted">
-                            <span>
-                              Focal: {item.focalX}% × {item.focalY}%
-                            </span>
-                            <span className="tabular-lining text-cyan">
-                              Scrim: {Math.round(item.overlay * 100)}%
-                            </span>
-                          </div>
-                          <input
-                            type="range"
-                            min="0"
-                            max="0.95"
-                            step="0.05"
-                            value={item.overlay}
-                            onChange={(e) => {
-                              const nextOverlay = Number(e.target.value)
-                              setDraft((prev) => ({
-                                ...prev,
-                                covers: {
-                                  ...prev.covers,
-                                  [slotCfg.key]: prev.covers[slotCfg.key].map(
-                                    (c, i) =>
-                                      i === idx
-                                        ? { ...c, overlay: nextOverlay }
-                                        : c,
-                                  ),
-                                },
-                              }))
-                            }}
-                            className="w-full accent-[#22D3EE]"
-                          />
-                          {suggestedNote[noteKey] && (
-                            <p className="text-[10.5px] text-gold">
-                              {suggestedNote[noteKey]}
-                            </p>
-                          )}
-                        </div>
-
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            type="button"
-                            disabled={Boolean(busySlot)}
-                            onClick={() => {
-                              replaceTargetRef.current = {
-                                slot: slotCfg.key,
-                                index: idx,
-                              }
-                              coverFileRefs.current.shared?.click()
-                            }}
-                            className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-gold/30 bg-white/5 px-3 text-xs text-ivory hover:bg-white/10 disabled:opacity-50"
-                          >
-                            {itemBusy ? (
-                              <Loader2 size={12} className="animate-spin" />
-                            ) : (
-                              <Replace size={12} className="text-cyan" />
-                            )}
-                            <span>Replace</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={Boolean(busySlot)}
-                            onClick={() =>
-                              void handleRemoveCover(slotCfg.key, idx)
-                            }
-                            className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-coral/40 bg-coral/12 px-3 text-xs text-coral hover:bg-coral/20 disabled:opacity-50"
-                          >
-                            <Trash2 size={12} />
-                            <span>Remove</span>
-                          </button>
-                        </div>
                       </div>
                     )
                   })}
                 </div>
-              )}
-            </section>
-          )
-        })}
-      </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </AdminAccordionRow>
+
+      {/* Cover Slots */}
+      {COVER_SLOTS.map((slotCfg) => {
+        const list = draft.covers[slotCfg.key]
+        const canAdd = list.length < slotCfg.max
+        const expanded = openKey === slotCfg.key
+
+        return (
+          <AdminAccordionRow
+            key={slotCfg.key}
+            expanded={expanded}
+            onToggle={() =>
+              setOpenKey((prev) => (prev === slotCfg.key ? null : slotCfg.key))
+            }
+            title={slotCfg.title}
+            subtitle={slotCfg.hint}
+            rightMeta={
+              <span className="tabular-lining rounded-full border border-white/15 bg-[#0B1026] px-2.5 py-0.5 text-xs font-medium text-ivory">
+                {list.length}/{slotCfg.max}
+              </span>
+            }
+          >
+            {canAdd && (
+              <button
+                type="button"
+                disabled={Boolean(busySlot)}
+                onClick={() => {
+                  replaceTargetRef.current = {
+                    slot: slotCfg.key,
+                    index: null,
+                  }
+                  coverFileRefs.current.shared?.click()
+                }}
+                className={ADMIN_PRIMARY_BTN_CLASS}
+              >
+                {busySlot === `${slotCfg.key}-new` ? (
+                  <Loader2 size={15} className="animate-spin" />
+                ) : (
+                  <ImagePlus size={15} />
+                )}
+                <span>
+                  Add photo ({list.length}/{slotCfg.max})
+                </span>
+              </button>
+            )}
+
+            {list.length === 0 ? (
+              <p className={`${ADMIN_CARD_CLASS} p-4 text-center text-sm text-muted`}>
+                No cover uploaded yet.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {list.map((item, idx) => {
+                  const url = resolveCoverUrl(item.path)
+                  const itemBusy = busySlot === `${slotCfg.key}-${idx}`
+                  const noteKey = `${slotCfg.key}-${idx}`
+
+                  return (
+                    <div
+                      key={item.path}
+                      className="space-y-2.5 rounded-xl border border-white/10 bg-[#0B1026] p-3"
+                    >
+                      {url && (
+                        <FocalPreview
+                          url={url}
+                          focalX={item.focalX}
+                          focalY={item.focalY}
+                          overlay={item.overlay}
+                          label={`${slotCfg.title} ${idx + 1}`}
+                          onPickFocal={(focalX, focalY) =>
+                            setDraft((prev) => ({
+                              ...prev,
+                              covers: {
+                                ...prev.covers,
+                                [slotCfg.key]: prev.covers[slotCfg.key].map(
+                                  (c, i) =>
+                                    i === idx ? { ...c, focalX, focalY } : c,
+                                ),
+                              },
+                            }))
+                          }
+                        />
+                      )}
+
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-xs text-muted">
+                          <span>
+                            Focal: {item.focalX}% × {item.focalY}%
+                          </span>
+                          <span className="tabular-lining font-medium text-cyan">
+                            Scrim: {Math.round(item.overlay * 100)}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min="0"
+                          max="0.95"
+                          step="0.05"
+                          value={item.overlay}
+                          onChange={(e) => {
+                            const nextOverlay = Number(e.target.value)
+                            setDraft((prev) => ({
+                              ...prev,
+                              covers: {
+                                ...prev.covers,
+                                [slotCfg.key]: prev.covers[slotCfg.key].map(
+                                  (c, i) =>
+                                    i === idx
+                                      ? { ...c, overlay: nextOverlay }
+                                      : c,
+                                ),
+                              },
+                            }))
+                          }}
+                          className="w-full accent-[#22D3EE]"
+                        />
+                        {suggestedNote[noteKey] && (
+                          <p className="text-xs text-muted">
+                            {suggestedNote[noteKey]}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          disabled={Boolean(busySlot)}
+                          onClick={() => {
+                            replaceTargetRef.current = {
+                              slot: slotCfg.key,
+                              index: idx,
+                            }
+                            coverFileRefs.current.shared?.click()
+                          }}
+                          className={ADMIN_SECONDARY_BTN_CLASS}
+                        >
+                          {itemBusy ? (
+                            <Loader2 size={14} className="animate-spin" />
+                          ) : (
+                            <Replace size={14} className="text-cyan" />
+                          )}
+                          <span>Replace</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={Boolean(busySlot)}
+                          onClick={() =>
+                            void handleRemoveCover(slotCfg.key, idx)
+                          }
+                          className={ADMIN_DANGER_BTN_CLASS}
+                        >
+                          <Trash2 size={14} />
+                          <span>Remove</span>
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </AdminAccordionRow>
+        )
+      })}
     </div>
   )
 }

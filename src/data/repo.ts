@@ -1,8 +1,11 @@
 import type { ProcessedImage } from '../lib/image'
 import type {
   Charge,
+  ChargeBalance,
   Guest,
   OfficialImage,
+  Payment,
+  PaymentMethod,
   Photo,
   Poll,
   RsvpStatus,
@@ -10,6 +13,24 @@ import type {
   SiteConfig,
   TripStaticData,
 } from './types'
+
+export interface SubmitPaymentInput {
+  chargeId: string | null
+  amount: number
+  method: PaymentMethod
+  reference?: string
+  note?: string
+  paidOn: string
+}
+
+export interface UpdatePaymentInput {
+  paymentId: string
+  amount: number
+  method: PaymentMethod
+  reference?: string
+  note?: string
+  paidOn: string
+}
 
 export interface UploadPhotoInput {
   guestId: string
@@ -30,10 +51,20 @@ export interface TripRepo {
   getSchedule(): Promise<ScheduleItem[]>
   getOfficialImages(): Promise<OfficialImage[]>
   getCharges(guestId: string): Promise<Charge[]>
+  getChargeBalances(guestId: string): Promise<ChargeBalance[]>
+  listPayments(guestId: string): Promise<Payment[]>
+  submitPayment(input: SubmitPaymentInput): Promise<Payment>
+  updateMyPayment(input: UpdatePaymentInput): Promise<Payment>
+  deleteMyPayment(paymentId: string): Promise<void>
   markChargePaid(chargeId: string): Promise<Charge[]>
   getPolls(): Promise<Poll[]>
   castVote(pollId: string, optionId: string, guestId: string): Promise<Poll[]>
   listPhotos(): Promise<Photo[]>
   uploadPhoto(input: UploadPhotoInput): Promise<Photo>
   deletePhoto(photoId: string, guestId: string): Promise<void>
+  setMyPhoto(
+    guestId: string,
+    file: File,
+    previousPath?: string | null,
+  ): Promise<string>
 }

@@ -1,6 +1,12 @@
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { memo, useEffect, useState } from 'react'
-import { useAppearance, useTripSettings, type TripStaticData } from '../data'
+import {
+  useAppearance,
+  useTripSettings,
+  type HomeTileHeight,
+  type HomeTileWidth,
+  type TripStaticData,
+} from '../data'
 import { resolveCoverUrl } from '../lib/siteConfig'
 import { useText } from '../lib/texts'
 
@@ -86,17 +92,21 @@ function computeSnapshot(
 const FlipDigit = memo(function FlipDigit({
   value,
   label,
+  height = 'm',
 }: {
   value: number
   label: string
+  height?: HomeTileHeight
 }) {
   const prefersReducedMotion = useReducedMotion()
   const formatted = String(value).padStart(2, '0')
+  const boxHeight =
+    height === 's' ? 'h-12' : height === 'l' ? 'h-16' : 'h-14'
 
   return (
     <div className="flex flex-1 flex-col items-center">
       <div
-        className="relative flex h-14 w-full items-center justify-center overflow-hidden rounded-2xl border border-gold/30 bg-bg/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+        className={`relative flex ${boxHeight} w-full items-center justify-center overflow-hidden rounded-2xl border border-gold/30 bg-bg/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]`}
         style={{ perspective: '420px' }}
       >
         <div
@@ -160,7 +170,13 @@ const PHASE_HEADER: Record<
   },
 }
 
-export function CountdownTile() {
+export function CountdownTile({
+  w = 2,
+  h = 'm',
+}: {
+  w?: HomeTileWidth
+  h?: HomeTileHeight
+}) {
   const settings = useTripSettings()
   const appearance = useAppearance()
   const [nowMs, setNowMs] = useState<number>(() => Date.now())
@@ -187,9 +203,14 @@ export function CountdownTile() {
 
   const cover = appearance.covers.countdown[0]
   const coverUrl = cover ? resolveCoverUrl(cover.path) : null
+  const padClass = h === 's' ? 'p-4' : h === 'l' ? 'p-6' : 'p-5'
+  const minHeightClass =
+    h === 's' ? 'min-h-[128px]' : h === 'l' ? 'min-h-[208px]' : 'min-h-[156px]'
 
   return (
-    <div className="glass-card relative col-span-2 overflow-hidden p-5">
+    <div
+      className={`glass-card relative flex h-full flex-col justify-between overflow-hidden ${padClass} ${minHeightClass}`}
+    >
       {coverUrl && cover && (
         <>
           <img
@@ -219,14 +240,34 @@ export function CountdownTile() {
         </span>
       </div>
 
-      {snap.phase === 'before' && (
-        <div className="relative z-10 flex gap-2.5">
-          <FlipDigit value={snap.days} label="Days" />
-          <FlipDigit value={snap.hours} label="Hours" />
-          <FlipDigit value={snap.minutes} label="Min" />
-          <FlipDigit value={snap.seconds} label="Sec" />
-        </div>
-      )}
+      {snap.phase === 'before' &&
+        (w === 1 ? (
+          <div className="relative z-10 grid grid-cols-2 gap-1.5 text-center">
+            {[
+              { val: snap.days, lbl: 'Days' },
+              { val: snap.hours, lbl: 'Hrs' },
+              { val: snap.minutes, lbl: 'Min' },
+              { val: snap.seconds, lbl: 'Sec' },
+            ].map((item) => (
+              <div
+                key={item.lbl}
+                className="rounded-xl border border-gold/25 bg-bg/80 px-2 py-1.5"
+              >
+                <p className="countdown-digit-glow tabular-lining font-display text-lg font-semibold text-ivory">
+                  {String(item.val).padStart(2, '0')}
+                </p>
+                <p className="caps-label text-[9px] text-muted">{item.lbl}</p>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="relative z-10 flex gap-2.5">
+            <FlipDigit value={snap.days} label="Days" height={h} />
+            <FlipDigit value={snap.hours} label="Hours" height={h} />
+            <FlipDigit value={snap.minutes} label="Min" height={h} />
+            <FlipDigit value={snap.seconds} label="Sec" height={h} />
+          </div>
+        ))}
 
       {snap.phase === 'on_the_road' && (
         <div className="relative z-10 rounded-2xl border border-cyan/35 bg-cyan/10 px-4 py-4 text-center">

@@ -3,6 +3,11 @@ import { Download, Loader2, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useToast } from '../../data'
 import type { AdminPhoto } from '../../data/adminRepo'
+import {
+  ADMIN_CARD_CLASS,
+  ADMIN_DANGER_BTN_CLASS,
+  ADMIN_PRIMARY_BTN_CLASS,
+} from './AdminPrimitives'
 import { formatIstDateTime } from './adminUtils'
 
 interface AdminPhotosTabProps {
@@ -63,7 +68,6 @@ export function AdminPhotosTab({
     setZipState({ active: true, completed: 0, total, phase: 'fetching' })
 
     try {
-      // Assign deterministic <uploader>-<n> prefixes before concurrent fetching
       const uploaderCounters = new Map<string, number>()
       const tasks = photos.map((photo) => {
         const slug = slugifyUploader(photo.uploaderName)
@@ -164,10 +168,10 @@ export function AdminPhotosTab({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div>
-          <h2 className="font-display text-xl font-semibold text-ivory">
-            Moments Moderation & Archive
+          <h2 className="hidden text-xl font-semibold text-ivory md:block">
+            Photos
           </h2>
-          <p className="text-xs text-muted">
+          <p className="text-sm text-muted">
             {photos.length} {photos.length === 1 ? 'photo' : 'photos'} uploaded
             by the crew.
           </p>
@@ -177,26 +181,26 @@ export function AdminPhotosTab({
           type="button"
           disabled={photos.length === 0 || zipState.active}
           onClick={() => void handleDownloadAllZip()}
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-cyan/50 bg-cyan/15 px-3.5 text-xs font-semibold text-ivory hover:bg-cyan/22 disabled:opacity-45"
+          className={ADMIN_PRIMARY_BTN_CLASS}
         >
           {zipState.active ? (
-            <Loader2 size={14} className="animate-spin text-cyan" />
+            <Loader2 size={15} className="animate-spin" />
           ) : (
-            <Download size={14} className="text-cyan" />
+            <Download size={15} />
           )}
           <span>
             {zipState.active
               ? zipState.phase === 'zipping'
                 ? 'Creating ZIP...'
-                : `Fetching ${zipState.completed}/${zipState.total}...`
+                : `Fetching ${zipState.completed}/${zipState.total}`
               : 'Download all (ZIP)'}
           </span>
         </button>
       </div>
 
       {zipState.active && (
-        <div className="glass-card space-y-2 p-3.5">
-          <div className="flex items-center justify-between text-xs">
+        <div className={`${ADMIN_CARD_CLASS} space-y-2 p-4`}>
+          <div className="flex items-center justify-between text-sm">
             <span className="text-ivory">
               {zipState.phase === 'zipping'
                 ? 'Packaging ZIP archive...'
@@ -216,7 +220,7 @@ export function AdminPhotosTab({
       )}
 
       {photos.length === 0 ? (
-        <div className="glass-card p-6 text-center text-sm text-muted">
+        <div className={`${ADMIN_CARD_CLASS} p-6 text-center text-sm text-muted`}>
           No photos have been uploaded to Moments yet.
         </div>
       ) : (
@@ -224,13 +228,13 @@ export function AdminPhotosTab({
           {photos.map((photo) => (
             <article
               key={photo.id}
-              className="glass-card flex flex-col overflow-hidden !rounded-2xl"
+              className={`${ADMIN_CARD_CLASS} flex flex-col overflow-hidden`}
             >
               <a
                 href={photo.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="relative aspect-[4/5] w-full overflow-hidden bg-bg2"
+                className="relative aspect-[4/5] w-full overflow-hidden bg-[#0B1026]"
               >
                 <img
                   src={photo.thumbUrl}
@@ -243,12 +247,12 @@ export function AdminPhotosTab({
                 />
               </a>
 
-              <div className="flex flex-1 flex-col justify-between gap-2 p-3">
+              <div className="flex flex-1 flex-col justify-between gap-2.5 p-3">
                 <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-ivory">
+                  <p className="truncate text-sm font-semibold text-ivory">
                     {photo.uploaderName}
                   </p>
-                  <p className="tabular-lining truncate text-[11px] text-muted">
+                  <p className="tabular-lining truncate text-xs text-muted">
                     {formatIstDateTime(photo.createdAt)}
                   </p>
                   {photo.caption && (
@@ -261,9 +265,9 @@ export function AdminPhotosTab({
                 <button
                   type="button"
                   onClick={() => onRequestDeletePhoto(photo)}
-                  className="inline-flex min-h-[38px] w-full items-center justify-center gap-1 rounded-xl border border-coral/40 bg-coral/12 px-2.5 text-xs font-medium text-coral hover:bg-coral/22"
+                  className={ADMIN_DANGER_BTN_CLASS}
                 >
-                  <Trash2 size={13} />
+                  <Trash2 size={14} />
                   <span>Delete</span>
                 </button>
               </div>

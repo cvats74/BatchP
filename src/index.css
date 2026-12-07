@@ -318,6 +318,22 @@
   animation: aurora-drift 18s ease-in-out infinite;
 }
 
+@keyframes smoke-drift {
+  0%,
+  100% {
+    transform: translate3d(-3%, 4%, 0) scale(1);
+    opacity: 0.28;
+  }
+  50% {
+    transform: translate3d(4%, -4%, 0) scale(1.06);
+    opacity: 0.48;
+  }
+}
+
+.smoke-drift-layer {
+  animation: smoke-drift 16s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .neon-sign,
   .star-twinkle,
@@ -325,6 +341,7 @@
   .gold-shimmer-bar,
   .shooting-star-streak,
   .aurora-layer,
+  .smoke-drift-layer,
   .shimmer-skeleton::after {
     animation: none;
   }
@@ -346,7 +363,8 @@
 .low-end-mode .neon-sweep-bar,
 .low-end-mode .gold-shimmer-bar,
 .low-end-mode .shooting-star-streak,
-.low-end-mode .aurora-layer {
+.low-end-mode .aurora-layer,
+.low-end-mode .smoke-drift-layer {
   animation: none;
 }
 

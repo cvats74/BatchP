@@ -81,6 +81,7 @@ async function encodeCanvas(
   targetW: number,
   targetH: number,
   quality: number,
+  crop?: { sx: number; sy: number; sW: number; sH: number },
 ): Promise<{ blob: Blob; mimeType: 'image/webp' | 'image/jpeg' }> {
   const canvas = document.createElement('canvas')
   canvas.width = targetW
@@ -92,7 +93,21 @@ async function encodeCanvas(
   }
 
   // Drawing pixel data onto a fresh canvas strips all EXIF/GPS metadata
-  ctx.drawImage(bitmap, 0, 0, targetW, targetH)
+  if (crop) {
+    ctx.drawImage(
+      bitmap,
+      crop.sx,
+      crop.sy,
+      crop.sW,
+      crop.sH,
+      0,
+      0,
+      targetW,
+      targetH,
+    )
+  } else {
+    ctx.drawImage(bitmap, 0, 0, targetW, targetH)
+  }
 
   const webpBlob = await canvasToBlob(canvas, 'image/webp', quality)
   if (webpBlob && webpBlob.type === 'image/webp') {
@@ -207,16 +222,42 @@ export function suggestOverlayFromLuminance(luminance: number): number {
   return Math.round(Math.min(0.85, Math.max(0.25, raw)) * 20) / 20
 }
 
-export async function processCoverFile(file: File): Promise<ProcessedAsset> {
+export interface ProcessCoverOptions {
+  maxEdge?: number
+  square?: boolean
+}
+
+export async function processCoverFile(
+  file: File,
+  options?: ProcessCoverOptions,
+): Promise<ProcessedAsset> {
   validateImageInput(file)
   const bitmap = await decodeBitmap(file)
   try {
-    const dims = fitDimensions(bitmap.width, bitmap.height, COVER_MAX_EDGE)
+    const maxEdge = options?.maxEdge ?? COVER_MAX_EDGE
+    let dims: { width: number; height: number }
+    let crop: { sx: number; sy: number; sW: number; sH: number } | undefined
+
+    if (options?.square) {
+      const side = Math.min(bitmap.width, bitmap.height)
+      const target = Math.max(1, Math.min(side, maxEdge))
+      dims = { width: target, height: target }
+      crop = {
+        sx: Math.floor((bitmap.width - side) / 2),
+        sy: Math.floor((bitmap.height - side) / 2),
+        sW: side,
+        sH: side,
+      }
+    } else {
+      dims = fitDimensions(bitmap.width, bitmap.height, maxEdge)
+    }
+
     const encoded = await encodeCanvas(
       bitmap,
       dims.width,
       dims.height,
       COVER_QUALITY,
+      crop,
     )
     const luminance = await measureLuminance(encoded.blob)
     return {

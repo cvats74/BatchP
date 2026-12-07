@@ -1,23 +1,5 @@
-import {
-  ArrowDown,
-  ArrowUp,
-  Download,
-  MapPin,
-  Pencil,
-  Plus,
-  Sparkles,
-  Trash2,
-  X,
-} from 'lucide-react'
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-} from 'react'
-import { createPortal } from 'react-dom'
+import { ArrowDown, ArrowUp, Download, Plus, Sparkles } from 'lucide-react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { useToast } from '../../data'
 import {
   adminRepo,
@@ -27,7 +9,17 @@ import {
 import type { AccentToken, ScheduleIcon } from '../../data/types'
 import { mapRpcError } from '../../lib/errors'
 import {
-  ACCENT_DOT_CLASS,
+  ADMIN_CARD_CLASS,
+  ADMIN_INPUT_CLASS,
+  ADMIN_PRIMARY_BTN_CLASS,
+  ADMIN_SECONDARY_BTN_CLASS,
+  ADMIN_SELECT_CLASS,
+  AdminAccordionRow,
+  AdminActionBar,
+  AdminBottomSheet,
+  AdminFloatingAddButton,
+} from './AdminPrimitives'
+import {
   ACCENT_OPTIONS,
   SCHEDULE_ICON_OPTIONS,
   formatIstDateTime,
@@ -85,6 +77,30 @@ function sortScheduleItems(list: AdminScheduleItem[]): AdminScheduleItem[] {
   })
 }
 
+function validateScheduleDraft(
+  form: ScheduleFormState,
+): { error: string } | { error: null; startIso: string; endIso: string | null } {
+  if (!form.title.trim()) {
+    return { error: 'Title is required.' }
+  }
+  const startIso = istLocalInputToIso(form.startLocal)
+  if (!startIso || Number.isNaN(new Date(startIso).getTime())) {
+    return { error: 'Enter a valid start date and time.' }
+  }
+  const endIso = istLocalInputToIso(form.endLocal)
+  if (endIso) {
+    const endMs = new Date(endIso).getTime()
+    const startMs = new Date(startIso).getTime()
+    if (Number.isNaN(endMs)) {
+      return { error: 'Enter a valid end date and time.' }
+    }
+    if (endMs < startMs) {
+      return { error: 'End time cannot be earlier than start time.' }
+    }
+  }
+  return { error: null, startIso, endIso }
+}
+
 export function AdminScheduleTab({
   items,
   onItemsChange,
@@ -92,14 +108,23 @@ export function AdminScheduleTab({
 }: AdminScheduleTabProps) {
   const { showToast } = useToast()
 
-  const [formOpen, setFormOpen] = useState(false)
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const [form, setForm] = useState<ScheduleFormState>(() => makeDefaultForm(1))
-  const [saving, setSaving] = useState(false)
+  const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [editDraft, setEditDraft] = useState<ScheduleFormState>(() =>
+    makeDefaultForm(1),
+  )
+  const [editError, setEditError] = useState<string | null>(null)
+  const [savingEdit, setSavingEdit] = useState(false)
+
+  const [addOpen, setAddOpen] = useState(false)
+  const [addForm, setAddForm] = useState<ScheduleFormState>(() =>
+    makeDefaultForm(1),
+  )
+  const [addError, setAddError] = useState<string | null>(null)
+  const [savingAdd, setSavingAdd] = useState(false)
+
   const [loadingDefaults, setLoadingDefaults] = useState(false)
   const [reorderingId, setReorderingId] = useState<string | null>(null)
-
-  const titleInputRef = useRef<HTMLInputElement | null>(null)
+  const addTitleRef = useRef<HTMLInputElement | null>(null)
 
   const byDay = useMemo(() => {
     const grouped: Record<1 | 2 | 3, AdminScheduleItem[]> = {
@@ -113,15 +138,15 @@ export function AdminScheduleTab({
     return grouped
   }, [items])
 
-  const openAdd = (day: 1 | 2 | 3 = 1) => {
-    setEditingId(null)
-    setForm(makeDefaultForm(day))
-    setFormOpen(true)
-  }
-
-  const openEdit = (item: AdminScheduleItem) => {
-    setEditingId(item.id)
-    setForm({
+  const handleToggleRow = (item: AdminScheduleItem) => {
+    if (expandedId === item.id) {
+      setExpandedId(null)
+      setEditError(null)
+      return
+    }
+    setExpandedId(item.id)
+    setEditError(null)
+    setEditDraft({
       day: item.day,
       title: item.title,
       subtitle: item.subtitle,
@@ -133,124 +158,92 @@ export function AdminScheduleTab({
       accent: item.accent,
       highlight: item.highlight,
     })
-    setFormOpen(true)
   }
 
-  const closeForm = useCallback(() => {
-    if (saving) return
-    setFormOpen(false)
-    setEditingId(null)
-  }, [saving])
-
-  // Body scroll lock, Escape-to-close, and autofocus first field when modal opens
-  useEffect(() => {
-    if (!formOpen) return
-
-    const prevOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-
-    const rafId = window.requestAnimationFrame(() => {
-      titleInputRef.current?.focus()
-    })
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        closeForm()
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown)
-
-    return () => {
-      window.cancelAnimationFrame(rafId)
-      window.removeEventListener('keydown', handleKeyDown)
-      document.body.style.overflow = prevOverflow
-    }
-  }, [formOpen, closeForm])
-
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (saving) return
-
-    if (!form.title.trim()) {
-      showToast('Title is required.', 'error')
-      titleInputRef.current?.focus()
+  const handleSaveEdit = async (item: AdminScheduleItem) => {
+    if (savingEdit) return
+    const check = validateScheduleDraft(editDraft)
+    if (check.error !== null) {
+      setEditError(check.error)
       return
     }
-
-    const startIso = istLocalInputToIso(form.startLocal)
-    if (!startIso || Number.isNaN(new Date(startIso).getTime())) {
-      showToast('Please enter a valid start date and time.', 'error')
-      return
-    }
-
-    const endIso = istLocalInputToIso(form.endLocal)
-    if (endIso) {
-      const endMs = new Date(endIso).getTime()
-      const startMs = new Date(startIso).getTime()
-      if (Number.isNaN(endMs)) {
-        showToast('Please enter a valid end date and time.', 'error')
-        return
-      }
-      if (endMs < startMs) {
-        showToast('End time cannot be earlier than start time.', 'error')
-        return
-      }
-    }
-
-    setSaving(true)
+    setEditError(null)
+    setSavingEdit(true)
     try {
-      if (editingId) {
-        const existing = items.find((i) => i.id === editingId)
-        const payload: Partial<ScheduleWriteInput> = {
-          day: form.day,
-          title: form.title,
-          subtitle: form.subtitle,
-          startIso,
-          endIso,
-          location: form.location,
-          dressCode: form.dressCode,
-          icon: form.icon,
-          accent: form.accent,
-          highlight: form.highlight,
-          sortOrder: existing?.sortOrder ?? 1,
-        }
-        const updated = await adminRepo.updateScheduleItem(editingId, payload)
-        onItemsChange(
-          sortScheduleItems(
-            items.map((i) => (i.id === updated.id ? updated : i)),
-          ),
-        )
-        showToast(`Updated "${updated.title}".`, 'success')
-      } else {
-        const dayMaxOrder = byDay[form.day].reduce(
-          (max, item) => Math.max(max, item.sortOrder),
-          0,
-        )
-        const created = await adminRepo.addScheduleItem({
-          day: form.day,
-          title: form.title,
-          subtitle: form.subtitle,
-          startIso,
-          endIso,
-          location: form.location,
-          dressCode: form.dressCode,
-          icon: form.icon,
-          accent: form.accent,
-          highlight: form.highlight,
-          sortOrder: dayMaxOrder + 1,
-        })
-        onItemsChange(sortScheduleItems([...items, created]))
-        showToast(`Added "${created.title}" to Day ${created.day}.`, 'success')
+      const payload: Partial<ScheduleWriteInput> = {
+        day: editDraft.day,
+        title: editDraft.title,
+        subtitle: editDraft.subtitle,
+        startIso: check.startIso,
+        endIso: check.endIso,
+        location: editDraft.location,
+        dressCode: editDraft.dressCode,
+        icon: editDraft.icon,
+        accent: editDraft.accent,
+        highlight: editDraft.highlight,
+        sortOrder: item.sortOrder,
       }
-      setFormOpen(false)
-      setEditingId(null)
-    } catch (err) {
-      showToast(
-        mapRpcError(err, 'Unable to save schedule item.').message,
-        'error',
+      const updated = await adminRepo.updateScheduleItem(item.id, payload)
+      onItemsChange(
+        sortScheduleItems(
+          items.map((i) => (i.id === updated.id ? updated : i)),
+        ),
       )
+      showToast(`Updated "${updated.title}".`, 'success')
+      setExpandedId(null)
+    } catch (err) {
+      const msg = mapRpcError(err, 'Unable to update schedule item.').message
+      setEditError(msg)
+      showToast(msg, 'error')
     } finally {
-      setSaving(false)
+      setSavingEdit(false)
+    }
+  }
+
+  const openAdd = (day: 1 | 2 | 3 = 1) => {
+    setAddForm(makeDefaultForm(day))
+    setAddError(null)
+    setAddOpen(true)
+    window.requestAnimationFrame(() => addTitleRef.current?.focus())
+  }
+
+  const handleAddSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (savingAdd) return
+    const check = validateScheduleDraft(addForm)
+    if (check.error !== null) {
+      setAddError(check.error)
+      return
+    }
+    setAddError(null)
+    setSavingAdd(true)
+    try {
+      const dayMaxOrder = byDay[addForm.day].reduce(
+        (max, item) => Math.max(max, item.sortOrder),
+        0,
+      )
+      const created = await adminRepo.addScheduleItem({
+        day: addForm.day,
+        title: addForm.title,
+        subtitle: addForm.subtitle,
+        startIso: check.startIso,
+        endIso: check.endIso,
+        location: addForm.location,
+        dressCode: addForm.dressCode,
+        icon: addForm.icon,
+        accent: addForm.accent,
+        highlight: addForm.highlight,
+        sortOrder: dayMaxOrder + 1,
+      })
+      onItemsChange(sortScheduleItems([...items, created]))
+      showToast(`Added "${created.title}" to Day ${created.day}.`, 'success')
+      setAddOpen(false)
+    } catch (err) {
+      const msg = mapRpcError(err, 'Unable to add schedule item.').message
+      setAddError(msg)
+      showToast(msg, 'error')
+    } finally {
+      setSavingAdd(false)
     }
   }
 
@@ -270,13 +263,9 @@ export function AdminScheduleTab({
 
     setReorderingId(movedItem.id)
     try {
-      const orderedIds = dayList.map((item) => item.id)
-      await adminRepo.reorderScheduleDay(orderedIds)
-
+      await adminRepo.reorderScheduleDay(dayList.map((item) => item.id))
       const updatedOrderMap = new Map<string, number>()
-      dayList.forEach((item, idx) => {
-        updatedOrderMap.set(item.id, idx + 1)
-      })
+      dayList.forEach((item, idx) => updatedOrderMap.set(item.id, idx + 1))
       onItemsChange(
         sortScheduleItems(
           items.map((item) =>
@@ -295,14 +284,7 @@ export function AdminScheduleTab({
   }
 
   const handleLoadDefaults = async () => {
-    if (loadingDefaults) return
-    if (items.length > 0) {
-      showToast(
-        'Schedule already has items. Delete them first to load defaults.',
-        'info',
-      )
-      return
-    }
+    if (loadingDefaults || items.length > 0) return
     setLoadingDefaults(true)
     try {
       const inserted = await adminRepo.loadDefaultSchedule()
@@ -318,286 +300,195 @@ export function AdminScheduleTab({
     }
   }
 
-  const modalPortal =
-    formOpen && typeof document !== 'undefined'
-      ? createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="schedule-modal-title"
-            className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center sm:p-4"
+  const renderFormFields = (
+    form: ScheduleFormState,
+    setForm: (next: ScheduleFormState) => void,
+    firstRef?: React.RefObject<HTMLInputElement | null>,
+  ) => (
+    <div className="space-y-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <label className="block space-y-1 sm:col-span-2">
+          <span className="text-xs font-medium text-muted">Title *</span>
+          <input
+            ref={firstRef}
+            type="text"
+            value={form.title}
+            onChange={(e) => setForm({ ...form, title: e.target.value })}
+            placeholder="e.g. NEON NIGHT"
+            className={ADMIN_INPUT_CLASS}
+          />
+        </label>
+
+        <label className="block space-y-1">
+          <span className="text-xs font-medium text-muted">Day *</span>
+          <select
+            value={form.day}
+            onChange={(e) =>
+              setForm({ ...form, day: Number(e.target.value) as 1 | 2 | 3 })
+            }
+            className={ADMIN_SELECT_CLASS}
           >
-            {/* Backdrop */}
-            <button
-              type="button"
-              aria-label="Close schedule modal"
-              onClick={closeForm}
-              disabled={saving}
-              className="fixed inset-0 bg-black/75 backdrop-blur-xs"
-            />
+            <option value={1}>Day 1</option>
+            <option value={2}>Day 2</option>
+            <option value={3}>Day 3</option>
+          </select>
+        </label>
 
-            {/* Bottom sheet on mobile, centered dialog on desktop */}
-            <form
-              noValidate
-              onSubmit={(e) => void handleSubmit(e)}
-              className="glass-card relative z-10 max-h-[90dvh] w-full overflow-y-auto rounded-t-[28px] rounded-b-none !bg-bg/98 px-5 pt-4 pb-[max(24px,env(safe-area-inset-bottom))] sm:max-w-2xl sm:rounded-[24px] sm:p-6"
-            >
-              <div className="mb-3 flex justify-center sm:hidden">
-                <span className="h-1 w-10 rounded-full bg-ivory/25" />
-              </div>
+        <label className="block space-y-1 sm:col-span-2 lg:col-span-3">
+          <span className="text-xs font-medium text-muted">Subtitle</span>
+          <input
+            type="text"
+            value={form.subtitle}
+            onChange={(e) => setForm({ ...form, subtitle: e.target.value })}
+            placeholder="Short description"
+            className={ADMIN_INPUT_CLASS}
+          />
+        </label>
 
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <p className="caps-label text-gold/90">
-                    {editingId ? 'Edit Event' : 'New Event'}
-                  </p>
-                  <h3
-                    id="schedule-modal-title"
-                    className="mt-0.5 font-display text-xl font-semibold text-ivory"
-                  >
-                    {editingId ? 'Edit schedule item' : 'Add schedule item'}
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={closeForm}
-                  disabled={saving}
-                  aria-label="Close schedule form"
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-gold/25 bg-white/5 text-muted hover:text-ivory disabled:opacity-50"
-                >
-                  <X size={17} />
-                </button>
-              </div>
+        <label className="block space-y-1">
+          <span className="text-xs font-medium text-muted">Start (IST) *</span>
+          <input
+            type="datetime-local"
+            value={form.startLocal}
+            onChange={(e) => setForm({ ...form, startLocal: e.target.value })}
+            className={ADMIN_INPUT_CLASS}
+          />
+        </label>
 
-              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                <label className="block space-y-1 sm:col-span-2">
-                  <span className="caps-label text-muted">Title *</span>
-                  <input
-                    ref={titleInputRef}
-                    type="text"
-                    value={form.title}
-                    onChange={(e) =>
-                      setForm({ ...form, title: e.target.value })
-                    }
-                    placeholder="e.g. NEON NIGHT"
-                    className="min-h-[44px] w-full rounded-xl border border-gold/30 bg-bg/75 px-3 text-base text-ivory placeholder:text-muted/50 focus:border-cyan focus:outline-none"
-                  />
-                </label>
+        <label className="block space-y-1">
+          <span className="text-xs font-medium text-muted">
+            End (IST, optional)
+          </span>
+          <input
+            type="datetime-local"
+            value={form.endLocal}
+            onChange={(e) => setForm({ ...form, endLocal: e.target.value })}
+            className={ADMIN_INPUT_CLASS}
+          />
+        </label>
 
-                <label className="block space-y-1">
-                  <span className="caps-label text-muted">Day *</span>
-                  <select
-                    value={form.day}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        day: Number(e.target.value) as 1 | 2 | 3,
-                      })
-                    }
-                    className="min-h-[44px] w-full rounded-xl border border-gold/30 bg-bg2 px-3 text-base text-ivory focus:border-cyan focus:outline-none"
-                  >
-                    <option value={1}>Day 1</option>
-                    <option value={2}>Day 2</option>
-                    <option value={3}>Day 3</option>
-                  </select>
-                </label>
+        <label className="block space-y-1">
+          <span className="text-xs font-medium text-muted">Location</span>
+          <input
+            type="text"
+            value={form.location}
+            onChange={(e) => setForm({ ...form, location: e.target.value })}
+            placeholder="e.g. Villa Courtyard"
+            className={ADMIN_INPUT_CLASS}
+          />
+        </label>
 
-                <label className="block space-y-1 sm:col-span-2 lg:col-span-3">
-                  <span className="caps-label text-muted">Subtitle</span>
-                  <input
-                    type="text"
-                    value={form.subtitle}
-                    onChange={(e) =>
-                      setForm({ ...form, subtitle: e.target.value })
-                    }
-                    placeholder="Short description for the card"
-                    className="min-h-[44px] w-full rounded-xl border border-gold/30 bg-bg/75 px-3 text-base text-ivory placeholder:text-muted/50 focus:border-cyan focus:outline-none"
-                  />
-                </label>
+        <label className="block space-y-1">
+          <span className="text-xs font-medium text-muted">Dress code</span>
+          <input
+            type="text"
+            value={form.dressCode}
+            onChange={(e) => setForm({ ...form, dressCode: e.target.value })}
+            placeholder="Optional"
+            className={ADMIN_INPUT_CLASS}
+          />
+        </label>
 
-                <label className="block space-y-1">
-                  <span className="caps-label text-muted">Start (IST) *</span>
-                  <input
-                    type="datetime-local"
-                    value={form.startLocal}
-                    onChange={(e) =>
-                      setForm({ ...form, startLocal: e.target.value })
-                    }
-                    className="min-h-[44px] w-full rounded-xl border border-gold/30 bg-bg/75 px-3 text-base text-ivory focus:border-cyan focus:outline-none"
-                  />
-                </label>
+        <label className="block space-y-1">
+          <span className="text-xs font-medium text-muted">Icon</span>
+          <select
+            value={form.icon}
+            onChange={(e) =>
+              setForm({ ...form, icon: e.target.value as ScheduleIcon | '' })
+            }
+            className={ADMIN_SELECT_CLASS}
+          >
+            <option value="">None (default)</option>
+            {SCHEDULE_ICON_OPTIONS.map((icon) => (
+              <option key={icon} value={icon}>
+                {icon}
+              </option>
+            ))}
+          </select>
+        </label>
 
-                <label className="block space-y-1">
-                  <span className="caps-label text-muted">
-                    End (IST, optional)
-                  </span>
-                  <input
-                    type="datetime-local"
-                    value={form.endLocal}
-                    onChange={(e) =>
-                      setForm({ ...form, endLocal: e.target.value })
-                    }
-                    className="min-h-[44px] w-full rounded-xl border border-gold/30 bg-bg/75 px-3 text-base text-ivory focus:border-cyan focus:outline-none"
-                  />
-                </label>
+        <label className="block space-y-1">
+          <span className="text-xs font-medium text-muted">Accent</span>
+          <select
+            value={form.accent}
+            onChange={(e) =>
+              setForm({ ...form, accent: e.target.value as AccentToken })
+            }
+            className={ADMIN_SELECT_CLASS}
+          >
+            {ACCENT_OPTIONS.map((accent) => (
+              <option key={accent} value={accent}>
+                {accent}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
 
-                <label className="block space-y-1">
-                  <span className="caps-label text-muted">Location</span>
-                  <input
-                    type="text"
-                    value={form.location}
-                    onChange={(e) =>
-                      setForm({ ...form, location: e.target.value })
-                    }
-                    placeholder="e.g. Villa Courtyard"
-                    className="min-h-[44px] w-full rounded-xl border border-gold/30 bg-bg/75 px-3 text-base text-ivory placeholder:text-muted/50 focus:border-cyan focus:outline-none"
-                  />
-                </label>
-
-                <label className="block space-y-1">
-                  <span className="caps-label text-muted">Dress code</span>
-                  <input
-                    type="text"
-                    value={form.dressCode}
-                    onChange={(e) =>
-                      setForm({ ...form, dressCode: e.target.value })
-                    }
-                    placeholder="Optional"
-                    className="min-h-[44px] w-full rounded-xl border border-gold/30 bg-bg/75 px-3 text-base text-ivory placeholder:text-muted/50 focus:border-cyan focus:outline-none"
-                  />
-                </label>
-
-                <label className="block space-y-1">
-                  <span className="caps-label text-muted">Icon</span>
-                  <select
-                    value={form.icon}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        icon: e.target.value as ScheduleIcon | '',
-                      })
-                    }
-                    className="min-h-[44px] w-full rounded-xl border border-gold/30 bg-bg2 px-3 text-base text-ivory focus:border-cyan focus:outline-none"
-                  >
-                    <option value="">None (default)</option>
-                    {SCHEDULE_ICON_OPTIONS.map((icon) => (
-                      <option key={icon} value={icon}>
-                        {icon}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="block space-y-1">
-                  <span className="caps-label text-muted">Accent</span>
-                  <select
-                    value={form.accent}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        accent: e.target.value as AccentToken,
-                      })
-                    }
-                    className="min-h-[44px] w-full rounded-xl border border-gold/30 bg-bg2 px-3 text-base text-ivory focus:border-cyan focus:outline-none"
-                  >
-                    {ACCENT_OPTIONS.map((accent) => (
-                      <option key={accent} value={accent}>
-                        {accent}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-
-              <label className="mt-3 inline-flex min-h-[44px] cursor-pointer items-center gap-2.5 text-xs text-ivory">
-                <input
-                  type="checkbox"
-                  checked={form.highlight}
-                  onChange={(e) =>
-                    setForm({ ...form, highlight: e.target.checked })
-                  }
-                  className="h-4 w-4 accent-[#FF2E93]"
-                />
-                <span>Highlight event (Neon Night treatment)</span>
-              </label>
-
-              <div className="mt-5 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={closeForm}
-                  disabled={saving}
-                  className="min-h-[44px] rounded-xl border border-gold/30 bg-white/5 px-4 text-xs font-medium text-muted hover:text-ivory disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="min-h-[44px] rounded-xl border border-cyan/55 bg-cyan/20 px-4 text-xs font-semibold text-ivory hover:bg-cyan/28 disabled:opacity-50"
-                >
-                  {saving
-                    ? 'Saving...'
-                    : editingId
-                      ? 'Save changes'
-                      : 'Add item'}
-                </button>
-              </div>
-            </form>
-          </div>,
-          document.body,
-        )
-      : null
+      <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm text-ivory">
+        <input
+          type="checkbox"
+          checked={form.highlight}
+          onChange={(e) => setForm({ ...form, highlight: e.target.checked })}
+          className="h-4 w-4 accent-[#22D3EE]"
+        />
+        <span>Highlight event (Neon Night treatment)</span>
+      </label>
+    </div>
+  )
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
+    <div className="space-y-4 pb-20 md:pb-4">
+      <div className="hidden items-center justify-between gap-3 md:flex">
         <div>
-          <h2 className="font-display text-xl font-semibold text-ivory">
-            Weekend Schedule
-          </h2>
-          <p className="text-xs text-muted">
+          <h2 className="text-xl font-semibold text-ivory">Schedule</h2>
+          <p className="text-sm text-muted">
             {items.length} {items.length === 1 ? 'item' : 'items'} across 3 days
             · times in IST (+05:30).
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
           {items.length === 0 && (
             <button
               type="button"
               disabled={loadingDefaults}
               onClick={() => void handleLoadDefaults()}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-gold/45 bg-gold/15 px-3.5 text-xs font-semibold text-ivory hover:bg-gold/22 disabled:opacity-50"
+              className={ADMIN_SECONDARY_BTN_CLASS}
             >
-              <Download size={14} className="text-gold" />
+              <Download size={15} className="text-cyan" />
               <span>
-                {loadingDefaults
-                  ? 'Loading defaults...'
-                  : 'Load defaults from trip.ts'}
+                {loadingDefaults ? 'Loading...' : 'Load defaults from trip.ts'}
               </span>
             </button>
           )}
-
           <button
             type="button"
             onClick={() => openAdd(1)}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-cyan/50 bg-cyan/15 px-3.5 text-xs font-semibold text-ivory hover:bg-cyan/22"
+            className={ADMIN_PRIMARY_BTN_CLASS}
           >
-            <Plus size={15} className="text-cyan" />
+            <Plus size={16} />
             <span>Add item</span>
           </button>
         </div>
       </div>
 
       {items.length === 0 ? (
-        <div className="glass-card space-y-3 p-6 text-center">
-          <p className="text-sm text-muted">
-            The <code>schedule_items</code> table is currently empty.
-          </p>
-          <p className="text-xs text-muted">
-            Load the Bhimtal defaults from <code>trip.ts</code> or add items
-            manually.
-          </p>
+        <div className={`${ADMIN_CARD_CLASS} space-y-3 p-6 text-center`}>
+          <p className="text-sm text-muted">No schedule items yet.</p>
+          <button
+            type="button"
+            disabled={loadingDefaults}
+            onClick={() => void handleLoadDefaults()}
+            className={ADMIN_SECONDARY_BTN_CLASS}
+          >
+            <Download size={15} className="text-cyan" />
+            <span>
+              {loadingDefaults
+                ? 'Loading defaults...'
+                : 'Load defaults from trip.ts'}
+            </span>
+          </button>
         </div>
       ) : (
         <div className="space-y-5">
@@ -606,118 +497,94 @@ export function AdminScheduleTab({
             return (
               <section key={day} className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <h3 className="caps-label text-gold">
+                  <h3 className="text-xs font-semibold tracking-wider uppercase text-cyan">
                     Day {day} ({list.length})
                   </h3>
                   <button
                     type="button"
                     onClick={() => openAdd(day)}
-                    className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-gold/30 bg-white/5 px-3 text-[11px] font-medium text-cyan hover:bg-white/10"
+                    className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-white/15 bg-white/[0.04] px-3 text-xs font-medium text-ivory hover:bg-white/[0.08]"
                   >
-                    <Plus size={12} />
-                    <span>Add to Day {day}</span>
+                    <Plus size={13} className="text-cyan" />
+                    <span>Day {day}</span>
                   </button>
                 </div>
 
                 {list.length === 0 ? (
-                  <div className="glass-card p-4 text-xs text-muted">
+                  <div className={`${ADMIN_CARD_CLASS} p-4 text-sm text-muted`}>
                     No items for Day {day}.
                   </div>
                 ) : (
-                  <div className="glass-card divide-y divide-white/8">
+                  <div className="space-y-2.5">
                     {list.map((item, idx) => {
-                      const busy = reorderingId === item.id
+                      const expanded = expandedId === item.id
+                      const reordering = reorderingId === item.id
+
                       return (
-                        <div
+                        <AdminAccordionRow
                           key={item.id}
-                          className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between"
-                        >
-                          <div className="min-w-0 space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span
-                                className={`h-2 w-2 rounded-full ${ACCENT_DOT_CLASS[item.accent]}`}
-                              />
-                              <span className="tabular-lining text-xs font-medium text-cyan">
-                                {formatIstDateTime(item.startIso)}
-                                {item.endIso
-                                  ? ` → ${formatIstDateTime(item.endIso)}`
-                                  : ''}
+                          expanded={expanded}
+                          onToggle={() => handleToggleRow(item)}
+                          title={item.title}
+                          subtitle={`${formatIstDateTime(item.startIso)}${
+                            item.location ? ` · ${item.location}` : ''
+                          }`}
+                          badge={
+                            item.highlight ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-cyan/40 bg-cyan/12 px-2 py-0.5 text-xs font-medium text-cyan">
+                                <Sparkles size={11} />
+                                Highlight
                               </span>
-                              {item.highlight && (
-                                <span className="inline-flex items-center gap-1 rounded-full border border-magenta/50 bg-magenta/15 px-2 py-0.5 text-[10px] font-medium text-ivory">
-                                  <Sparkles size={10} className="text-magenta" />
-                                  Highlight
-                                </span>
-                              )}
-                              {item.icon && (
-                                <span className="rounded border border-white/15 bg-white/5 px-1.5 py-0.5 text-[10px] text-muted">
-                                  {item.icon}
-                                </span>
-                              )}
+                            ) : undefined
+                          }
+                        >
+                          <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#0B1026] px-3 py-2">
+                            <span className="text-xs font-medium text-muted">
+                              Position {idx + 1} of {list.length}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={idx === 0 || reordering}
+                                onClick={() => void handleMove(day, idx, -1)}
+                                aria-label={`Move ${item.title} up`}
+                                className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-[#11162B] text-ivory hover:bg-white/10 disabled:opacity-35"
+                              >
+                                <ArrowUp size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === list.length - 1 || reordering}
+                                onClick={() => void handleMove(day, idx, 1)}
+                                aria-label={`Move ${item.title} down`}
+                                className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-[#11162B] text-ivory hover:bg-white/10 disabled:opacity-35"
+                              >
+                                <ArrowDown size={15} />
+                              </button>
                             </div>
+                          </div>
 
-                            <p className="font-display text-base font-semibold text-ivory">
-                              {item.title}
+                          {renderFormFields(editDraft, (next) => {
+                            setEditDraft(next)
+                            if (editError) setEditError(null)
+                          })}
+
+                          {editError && (
+                            <p role="alert" className="text-sm text-coral">
+                              {editError}
                             </p>
+                          )}
 
-                            {item.subtitle && (
-                              <p className="text-xs text-muted">
-                                {item.subtitle}
-                              </p>
-                            )}
-
-                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-ivory/80">
-                              {item.location && (
-                                <span className="inline-flex items-center gap-1">
-                                  <MapPin size={11} className="text-cyan" />
-                                  {item.location}
-                                </span>
-                              )}
-                              {item.dressCode && (
-                                <span className="rounded-full border border-magenta/40 bg-magenta/10 px-2 py-0.5 text-[10px]">
-                                  {item.dressCode}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            <button
-                              type="button"
-                              disabled={idx === 0 || busy}
-                              onClick={() => void handleMove(day, idx, -1)}
-                              aria-label={`Move ${item.title} up`}
-                              className="flex h-11 w-11 items-center justify-center rounded-lg border border-gold/25 bg-white/5 text-muted hover:text-ivory disabled:opacity-30"
-                            >
-                              <ArrowUp size={14} />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={idx === list.length - 1 || busy}
-                              onClick={() => void handleMove(day, idx, 1)}
-                              aria-label={`Move ${item.title} down`}
-                              className="flex h-11 w-11 items-center justify-center rounded-lg border border-gold/25 bg-white/5 text-muted hover:text-ivory disabled:opacity-30"
-                            >
-                              <ArrowDown size={14} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openEdit(item)}
-                              aria-label={`Edit ${item.title}`}
-                              className="flex h-11 w-11 items-center justify-center rounded-lg border border-gold/25 bg-white/5 text-muted hover:text-ivory"
-                            >
-                              <Pencil size={14} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onRequestDeleteItem(item)}
-                              aria-label={`Delete ${item.title}`}
-                              className="flex h-11 w-11 items-center justify-center rounded-lg border border-coral/35 bg-coral/12 text-coral hover:bg-coral/22"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
-                        </div>
+                          <AdminActionBar
+                            saving={savingEdit}
+                            onSave={() => void handleSaveEdit(item)}
+                            onCancel={() => {
+                              setExpandedId(null)
+                              setEditError(null)
+                            }}
+                            onDelete={() => onRequestDeleteItem(item)}
+                          />
+                        </AdminAccordionRow>
                       )
                     })}
                   </div>
@@ -728,7 +595,59 @@ export function AdminScheduleTab({
         </div>
       )}
 
-      {modalPortal}
+      <AdminFloatingAddButton
+        label="Add schedule item"
+        onClick={() => openAdd(1)}
+      />
+
+      <AdminBottomSheet
+        open={addOpen}
+        title="Add schedule item"
+        subtitle="New Event"
+        busy={savingAdd}
+        onClose={() => {
+          if (!savingAdd) setAddOpen(false)
+        }}
+      >
+        <form
+          noValidate
+          onSubmit={(e) => void handleAddSubmit(e)}
+          className="space-y-4"
+        >
+          {renderFormFields(
+            addForm,
+            (next) => {
+              setAddForm(next)
+              if (addError) setAddError(null)
+            },
+            addTitleRef,
+          )}
+
+          {addError && (
+            <p role="alert" className="text-sm text-coral">
+              {addError}
+            </p>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <button
+              type="button"
+              disabled={savingAdd}
+              onClick={() => setAddOpen(false)}
+              className={ADMIN_SECONDARY_BTN_CLASS}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingAdd}
+              className={ADMIN_PRIMARY_BTN_CLASS}
+            >
+              {savingAdd ? 'Adding...' : 'Add item'}
+            </button>
+          </div>
+        </form>
+      </AdminBottomSheet>
     </div>
   )
 }

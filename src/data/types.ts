@@ -4,6 +4,18 @@ export type AccentToken = 'magenta' | 'cyan' | 'teal' | 'coral' | 'gold'
 
 export type ChargeStatus = 'unpaid' | 'marked_paid' | 'confirmed'
 
+export type PaymentMethod = 'upi' | 'cash' | 'bank' | 'other'
+
+export type PaymentStatus = 'submitted' | 'confirmed' | 'rejected'
+
+export type ChargeBalanceState =
+  | 'unpaid'
+  | 'partial'
+  | 'awaiting'
+  | 'paid'
+  | 'overpaid'
+  | 'nothing_due'
+
 export type ScheduleIcon =
   | 'wine'
   | 'flame'
@@ -18,15 +30,18 @@ export type ScheduleIcon =
   | 'sunset'
   | 'shopping'
 
+export type GuestRole = 'groom' | 'organiser' | 'crew' | 'guest'
+
 export interface Guest {
   id: string
   name: string
   nickname: string
   tagline: string
   initials: string
-  role: 'groom' | 'organiser' | 'crew'
+  role: GuestRole
   rsvp: RsvpStatus
   accent: AccentToken
+  photoPath?: string | null
 }
 
 export interface ScheduleItem {
@@ -77,6 +92,29 @@ export interface Charge {
   adminNote?: string
 }
 
+export interface ChargeBalance extends Charge {
+  confirmedAmount: number
+  pendingAmount: number
+  remaining: number
+  balanceState: ChargeBalanceState
+}
+
+export interface Payment {
+  id: string
+  guestId: string
+  chargeId: string | null
+  amount: number
+  method: PaymentMethod
+  reference: string
+  note: string
+  paidOn: string
+  status: PaymentStatus
+  adminNote: string
+  createdAt: string
+  updatedAt: string
+  confirmedAt: string | null
+}
+
 export interface PollOption {
   id: string
   label: string
@@ -109,11 +147,38 @@ export interface TripStaticData {
   hostPhone: string
   organiserPhone: string
   upiId: string
+  upiName: string
   crewPlaceholder: string
   crewCount: number
 }
 
 export type PosterMode = 'generated' | 'full' | 'photo'
+
+export type PosterTemplateId =
+  | 'midnight-mountain'
+  | 'neon-sign'
+  | 'royal-gold'
+  | 'sunset-drive'
+
+export type PosterAccent = 'magenta' | 'cyan' | 'gold' | 'coral'
+
+export type PosterCopyKey =
+  | 'kicker'
+  | 'name'
+  | 'title'
+  | 'tagline'
+  | 'date'
+  | 'location'
+  | 'footer'
+  | 'cta'
+
+export interface PosterCopyField {
+  mode: 'auto' | 'custom'
+  custom: string
+  visible: boolean
+}
+
+export type PosterCopySettings = Record<PosterCopyKey, PosterCopyField>
 
 export interface ImagePlacement {
   path: string
@@ -124,6 +189,9 @@ export interface ImagePlacement {
 
 export interface PosterAppearance extends ImagePlacement {
   mode: PosterMode
+  template: PosterTemplateId
+  accent: PosterAccent
+  copy: PosterCopySettings
 }
 
 export type CoverSlotKey =
@@ -149,9 +217,14 @@ export type HomeTileId =
   | 'moments'
   | 'crew'
 
+export type HomeTileWidth = 1 | 2
+export type HomeTileHeight = 's' | 'm' | 'l'
+
 export interface HomeTileConfig {
   id: HomeTileId
   visible: boolean
+  w: HomeTileWidth
+  h: HomeTileHeight
 }
 
 export interface LayoutSettings {

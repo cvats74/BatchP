@@ -84,6 +84,35 @@ async function main() {
     pass('charges select (unclaimed)', '[] (protected by RLS)')
   }
 
+  // 4b. Read payments and charge_balances before claim (expects empty arrays due to RLS)
+  const { data: paymentsData, error: paymentsErr } = await supabase
+    .from('payments')
+    .select('*')
+  if (paymentsErr) {
+    fail('payments select (unclaimed)', paymentsErr.message)
+  } else if (!Array.isArray(paymentsData) || paymentsData.length !== 0) {
+    fail(
+      'payments select (unclaimed)',
+      `Expected [] but got ${paymentsData?.length ?? 'non-array'} rows`,
+    )
+  } else {
+    pass('payments select (unclaimed)', '[] (protected by RLS)')
+  }
+
+  const { data: cbData, error: cbErr } = await supabase
+    .from('charge_balances')
+    .select('*')
+  if (cbErr) {
+    fail('charge_balances select (unclaimed)', cbErr.message)
+  } else if (!Array.isArray(cbData) || cbData.length !== 0) {
+    fail(
+      'charge_balances select (unclaimed)',
+      `Expected [] but got ${cbData?.length ?? 'non-array'} rows`,
+    )
+  } else {
+    pass('charge_balances select (unclaimed)', '[] (protected by RLS)')
+  }
+
   // 5. Read site_settings
   const { data: settingsData, error: settingsErr } = await supabase
     .from('site_settings')
@@ -124,15 +153,28 @@ async function main() {
     }
 
     const { data: ownCharges, error: ownChargesErr } = await supabase
-      .from('charges')
-      .select('id, title, amount, status, due_date')
+      .from('charge_balances')
+      .select(
+        'id, title, amount, status, due_date, confirmed_amount, pending_amount',
+      )
       .order('due_date', { ascending: true })
     if (ownChargesErr) {
-      fail('charges select (claimed)', ownChargesErr.message)
+      fail('charge_balances select (claimed)', ownChargesErr.message)
     } else if (!Array.isArray(ownCharges)) {
-      fail('charges select (claimed)', 'Expected array of own charges')
+      fail('charge_balances select (claimed)', 'Expected array of own charges')
     } else {
-      pass('charges select (claimed)', `${ownCharges.length} charge(s)`)
+      pass('charge_balances select (claimed)', `${ownCharges.length} charge(s)`)
+    }
+
+    const { data: ownPayments, error: ownPaymentsErr } = await supabase
+      .from('payments')
+      .select('id, charge_id, amount, method, status, paid_on')
+    if (ownPaymentsErr) {
+      fail('payments select (claimed)', ownPaymentsErr.message)
+    } else if (!Array.isArray(ownPayments)) {
+      fail('payments select (claimed)', 'Expected array of own payments')
+    } else {
+      pass('payments select (claimed)', `${ownPayments.length} payment(s)`)
     }
   } else {
     console.log(

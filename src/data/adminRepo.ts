@@ -1,5 +1,6 @@
 import { mapRpcError, RepoError } from '../lib/errors'
 import { processCoverFile, processPosterFile } from '../lib/image'
+import { computeChargeBalance, formatMoney, roundMoney } from '../lib/money'
 import {
   DEFAULT_SITE_CONFIG,
   normalizeAppearance,
@@ -16,8 +17,13 @@ import {
 import type {
   AccentToken,
   AppearanceSettings,
+  ChargeBalance,
   ChargeStatus,
+  GuestRole,
   LayoutSettings,
+  Payment,
+  PaymentMethod,
+  PaymentStatus,
   RsvpStatus,
   ScheduleIcon,
   SiteConfig,
@@ -30,10 +36,11 @@ export interface AdminGuest {
   nickname: string
   tagline: string
   initials: string
-  role: 'groom' | 'organiser' | 'crew'
+  role: GuestRole
   accent: AccentToken
   rsvp: RsvpStatus
   inviteCode: string
+  photoPath: string | null
   createdAt: string
 }
 
@@ -50,12 +57,32 @@ export interface AdminCharge {
   createdAt: string
 }
 
+export interface AdminChargeBalance extends ChargeBalance {
+  guestName: string
+  createdAt: string
+}
+
+export interface AdminPayment extends Payment {
+  guestName: string
+  chargeTitle: string | null
+}
+
+export interface AdminCashPaymentInput {
+  guestId: string
+  chargeId: string | null
+  amount: number
+  method?: PaymentMethod
+  reference?: string
+  note?: string
+  paidOn: string
+}
+
 export interface GuestWriteInput {
   name: string
   nickname: string
   tagline: string
   initials: string
-  role: 'groom' | 'organiser' | 'crew'
+  role: GuestRole
   accent: AccentToken
   rsvp?: RsvpStatus
 }
@@ -66,7 +93,6 @@ export interface CreateChargeInput {
   amount: number
   currency?: string
   dueDate?: string | null
-  status?: ChargeStatus
   adminNote?: string
 }
 
@@ -74,7 +100,6 @@ export interface UpdateChargeInput {
   title?: string
   amount?: number
   dueDate?: string | null
-  status?: ChargeStatus
   adminNote?: string
 }
 
@@ -122,6 +147,7 @@ export interface AdminTripPrivateDetails {
   host_phone: string
   organiser_phone: string
   upi_id: string
+  upi_name: string
 }
 
 export interface AdminTripDetailsPayload {
@@ -187,10 +213,11 @@ interface GuestTableRow {
   nickname: string
   tagline: string
   initials: string
-  role: 'groom' | 'organiser' | 'crew'
+  role: GuestRole
   accent: AccentToken
   rsvp_status: RsvpStatus
   invite_code: string
+  photo_path?: string | null
   created_at: string
 }
 
@@ -205,6 +232,38 @@ interface ChargeTableRow {
   admin_note: string
   created_at: string
   guests?: { name: string } | { name: string }[] | null
+}
+
+interface ChargeBalanceViewRow {
+  id: string
+  guest_id: string
+  title: string
+  amount: number | string
+  currency: string
+  due_date: string | null
+  status: ChargeStatus
+  admin_note: string | null
+  created_at: string
+  confirmed_amount: number | string | null
+  pending_amount: number | string | null
+}
+
+interface PaymentTableRow {
+  id: string
+  guest_id: string
+  charge_id: string | null
+  amount: number | string
+  method: PaymentMethod
+  reference: string | null
+  note: string | null
+  paid_on: string
+  status: PaymentStatus
+  admin_note: string | null
+  created_at: string
+  updated_at: string
+  confirmed_at: string | null
+  guests?: { name: string } | { name: string }[] | null
+  charges?: { title: string } | { title: string }[] | null
 }
 
 interface PollTableRow {
@@ -259,6 +318,7 @@ const ROLE_ORDER: Record<AdminGuest['role'], number> = {
   groom: 0,
   organiser: 1,
   crew: 2,
+  guest: 3,
 }
 
 function mapGuestRow(row: GuestTableRow): AdminGuest {
@@ -272,6 +332,7 @@ function mapGuestRow(row: GuestTableRow): AdminGuest {
     accent: row.accent,
     rsvp: row.rsvp_status,
     inviteCode: row.invite_code,
+    photoPath: row.photo_path ?? null,
     createdAt: row.created_at,
   }
 }
@@ -288,12 +349,39 @@ function mapChargeRow(row: ChargeTableRow): AdminCharge {
     guestId: row.guest_id,
     guestName: extractGuestName(row.guests),
     title: row.title,
-    amount: Number(row.amount ?? 0),
+    amount: roundMoney(Number(row.amount ?? 0)),
     currency: row.currency || 'INR',
     dueDate: row.due_date ?? null,
     status: row.status,
     adminNote: row.admin_note ?? '',
     createdAt: row.created_at,
+  }
+}
+
+function mapPaymentAdminRow(row: PaymentTableRow): AdminPayment {
+  const guestName = Array.isArray(row.guests)
+    ? row.guests[0]?.name
+    : row.guests?.name
+  const chargeTitle = Array.isArray(row.charges)
+    ? row.charges[0]?.title
+    : row.charges?.title
+
+  return {
+    id: row.id,
+    guestId: row.guest_id,
+    guestName: guestName || 'Guest',
+    chargeId: row.charge_id ?? null,
+    chargeTitle: chargeTitle ?? null,
+    amount: roundMoney(Number(row.amount ?? 0)),
+    method: row.method,
+    reference: row.reference ?? '',
+    note: row.note ?? '',
+    paidOn: row.paid_on,
+    status: row.status,
+    adminNote: row.admin_note ?? '',
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    confirmedAt: row.confirmed_at ?? null,
   }
 }
 
@@ -559,6 +647,87 @@ export const adminRepo = {
     return this.updateGuest(guestId, { rsvp })
   },
 
+  async uploadGuestPhotoAdmin(
+    guestId: string,
+    file: File,
+    previousPath?: string | null,
+  ): Promise<AdminGuest> {
+    const client = requireSupabase()
+    const processed = await processCoverFile(file, {
+      maxEdge: 512,
+      square: true,
+    })
+    const ext = processed.mimeType === 'image/webp' ? 'webp' : 'jpg'
+    const unique =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    const path = `crew/${guestId}-${unique}.${ext}`
+
+    const { error: uploadErr } = await client.storage
+      .from('covers')
+      .upload(path, processed.blob, {
+        contentType: processed.mimeType,
+        cacheControl: '31536000',
+        upsert: false,
+      })
+
+    if (uploadErr) {
+      throw mapRpcError(uploadErr, 'Unable to upload guest photo.')
+    }
+
+    const { data, error: dbErr } = await client
+      .from('guests')
+      .update({ photo_path: path })
+      .eq('id', guestId)
+      .select('*')
+      .single()
+
+    if (dbErr || !data) {
+      await client.storage.from('covers').remove([path])
+      throw mapRpcError(dbErr, 'Unable to save guest photo.')
+    }
+
+    const prev = previousPath?.trim()
+    if (prev && prev !== path && prev.startsWith('crew/')) {
+      try {
+        await client.storage.from('covers').remove([prev])
+      } catch {
+        // Ignore cleanup failure for missing previous asset
+      }
+    }
+
+    return mapGuestRow(data as GuestTableRow)
+  },
+
+  async removeGuestPhotoAdmin(
+    guestId: string,
+    previousPath?: string | null,
+  ): Promise<AdminGuest> {
+    const client = requireSupabase()
+    const { data, error } = await client
+      .from('guests')
+      .update({ photo_path: null })
+      .eq('id', guestId)
+      .select('*')
+      .single()
+
+    if (error || !data) {
+      throw mapRpcError(error, 'Unable to remove guest photo.')
+    }
+
+    const prev = previousPath?.trim()
+    if (prev && prev.startsWith('crew/')) {
+      try {
+        await client.storage.from('covers').remove([prev])
+      } catch {
+        // Ignore cleanup failure
+      }
+    }
+
+    return mapGuestRow(data as GuestTableRow)
+  },
+
   async listChargesAdmin(): Promise<AdminCharge[]> {
     const client = requireSupabase()
     const { data, error } = await client
@@ -575,6 +744,221 @@ export const adminRepo = {
     return ((data ?? []) as ChargeTableRow[]).map(mapChargeRow)
   },
 
+  async listChargeBalancesAdmin(
+    guestNamesById?: Map<string, string>,
+  ): Promise<AdminChargeBalance[]> {
+    const client = requireSupabase()
+    const { data, error } = await client
+      .from('charge_balances')
+      .select(
+        'id, guest_id, title, amount, currency, due_date, status, admin_note, created_at, confirmed_amount, pending_amount',
+      )
+      .order('due_date', { ascending: true, nullsFirst: false })
+      .order('created_at', { ascending: true })
+
+    if (error) {
+      throw mapRpcError(error, 'Unable to load charge balances.')
+    }
+
+    return ((data ?? []) as ChargeBalanceViewRow[]).map((row) => {
+      const base = computeChargeBalance(
+        {
+          id: row.id,
+          guestId: row.guest_id,
+          title: row.title,
+          amount: Number(row.amount ?? 0),
+          currency: row.currency || 'INR',
+          dueDate: row.due_date ?? null,
+          status: row.status,
+          adminNote: row.admin_note || undefined,
+        },
+        Number(row.confirmed_amount ?? 0),
+        Number(row.pending_amount ?? 0),
+      )
+      return {
+        ...base,
+        adminNote: row.admin_note ?? '',
+        guestName: guestNamesById?.get(row.guest_id) || 'Guest',
+        createdAt: row.created_at,
+      }
+    })
+  },
+
+  async listPaymentsAdmin(): Promise<AdminPayment[]> {
+    const client = requireSupabase()
+    const { data, error } = await client
+      .from('payments')
+      .select(
+        'id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, created_at, updated_at, confirmed_at, guests(name), charges(title)',
+      )
+      .order('created_at', { ascending: false })
+
+    if (error) {
+      throw mapRpcError(error, 'Unable to load payments.')
+    }
+    return ((data ?? []) as PaymentTableRow[]).map(mapPaymentAdminRow)
+  },
+
+  async confirmPaymentAdmin(paymentId: string): Promise<AdminPayment> {
+    const client = requireSupabase()
+    const now = new Date().toISOString()
+    const { data, error } = await client
+      .from('payments')
+      .update({
+        status: 'confirmed',
+        confirmed_at: now,
+      })
+      .eq('id', paymentId)
+      .select(
+        'id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, created_at, updated_at, confirmed_at, guests(name), charges(title)',
+      )
+      .single()
+
+    if (error || !data) {
+      throw mapRpcError(error, 'Unable to confirm payment.')
+    }
+    return mapPaymentAdminRow(data as PaymentTableRow)
+  },
+
+  async confirmPaymentsBulkAdmin(paymentIds: string[]): Promise<void> {
+    const client = requireSupabase()
+    if (paymentIds.length === 0) return
+    const now = new Date().toISOString()
+    const { error } = await client
+      .from('payments')
+      .update({
+        status: 'confirmed',
+        confirmed_at: now,
+      })
+      .in('id', paymentIds)
+
+    if (error) {
+      throw mapRpcError(error, 'Unable to bulk confirm payments.')
+    }
+  },
+
+  async adjustAndConfirmPaymentAdmin(
+    paymentId: string,
+    newAmount: number,
+    originalAmount: number,
+    existingAdminNote = '',
+  ): Promise<AdminPayment> {
+    const client = requireSupabase()
+    const cleanNew = roundMoney(newAmount)
+    if (!Number.isFinite(cleanNew) || cleanNew <= 0 || cleanNew > 1000000) {
+      throw new RepoError(
+        'bad_amount',
+        'Adjusted amount must be between Rs 0.01 and Rs 10,00,000.',
+      )
+    }
+    const auditLine = `Adjusted from ${formatMoney(originalAmount)} to ${formatMoney(cleanNew)}`
+    const combinedNote = existingAdminNote.trim()
+      ? `${existingAdminNote.trim()} · ${auditLine}`
+      : auditLine
+
+    const { data, error } = await client
+      .from('payments')
+      .update({
+        amount: cleanNew,
+        status: 'confirmed',
+        admin_note: combinedNote,
+        confirmed_at: new Date().toISOString(),
+      })
+      .eq('id', paymentId)
+      .select(
+        'id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, created_at, updated_at, confirmed_at, guests(name), charges(title)',
+      )
+      .single()
+
+    if (error || !data) {
+      throw mapRpcError(error, 'Unable to adjust and confirm payment.')
+    }
+    return mapPaymentAdminRow(data as PaymentTableRow)
+  },
+
+  async rejectPaymentAdmin(
+    paymentId: string,
+    reason: string,
+  ): Promise<AdminPayment> {
+    const client = requireSupabase()
+    const cleanReason = reason.trim()
+    if (!cleanReason) {
+      throw new RepoError('unknown', 'Please provide a rejection reason.')
+    }
+    const { data, error } = await client
+      .from('payments')
+      .update({
+        status: 'rejected',
+        admin_note: cleanReason,
+      })
+      .eq('id', paymentId)
+      .select(
+        'id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, created_at, updated_at, confirmed_at, guests(name), charges(title)',
+      )
+      .single()
+
+    if (error || !data) {
+      throw mapRpcError(error, 'Unable to reject payment.')
+    }
+    return mapPaymentAdminRow(data as PaymentTableRow)
+  },
+
+  async addCashPaymentAdmin(
+    input: AdminCashPaymentInput,
+  ): Promise<AdminPayment> {
+    const client = requireSupabase()
+    const cleanAmount = roundMoney(input.amount)
+    if (!Number.isFinite(cleanAmount) || cleanAmount <= 0 || cleanAmount > 1000000) {
+      throw new RepoError(
+        'bad_amount',
+        'Enter an amount between Rs 0.01 and Rs 10,00,000.',
+      )
+    }
+    const now = new Date().toISOString()
+    const { data, error } = await client
+      .from('payments')
+      .insert({
+        guest_id: input.guestId,
+        charge_id: input.chargeId,
+        amount: cleanAmount,
+        method: input.method ?? 'cash',
+        reference: (input.reference ?? '').trim().slice(0, 40),
+        note: (input.note ?? '').trim(),
+        paid_on: input.paidOn,
+        status: 'confirmed',
+        confirmed_at: now,
+      })
+      .select(
+        'id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, created_at, updated_at, confirmed_at, guests(name), charges(title)',
+      )
+      .single()
+
+    if (error || !data) {
+      throw mapRpcError(error, 'Unable to record payment.')
+    }
+    return mapPaymentAdminRow(data as PaymentTableRow)
+  },
+
+  async allocatePaymentToChargeAdmin(
+    paymentId: string,
+    chargeId: string | null,
+  ): Promise<AdminPayment> {
+    const client = requireSupabase()
+    const { data, error } = await client
+      .from('payments')
+      .update({ charge_id: chargeId })
+      .eq('id', paymentId)
+      .select(
+        'id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, created_at, updated_at, confirmed_at, guests(name), charges(title)',
+      )
+      .single()
+
+    if (error || !data) {
+      throw mapRpcError(error, 'Unable to allocate payment.')
+    }
+    return mapPaymentAdminRow(data as PaymentTableRow)
+  },
+
   async addCharges(inputs: CreateChargeInput[]): Promise<AdminCharge[]> {
     const client = requireSupabase()
     if (inputs.length === 0) return []
@@ -582,10 +966,9 @@ export const adminRepo = {
     const rows = inputs.map((item) => ({
       guest_id: item.guestId,
       title: item.title.trim(),
-      amount: Math.max(0, Number(item.amount) || 0),
+      amount: Math.max(0, roundMoney(Number(item.amount) || 0)),
       currency: item.currency ?? 'INR',
       due_date: item.dueDate && item.dueDate.trim() ? item.dueDate.trim() : null,
-      status: item.status ?? 'unpaid',
       admin_note: (item.adminNote ?? '').trim(),
     }))
 
@@ -610,13 +993,12 @@ export const adminRepo = {
     const payload: Record<string, unknown> = {}
     if (patch.title !== undefined) payload.title = patch.title.trim()
     if (patch.amount !== undefined) {
-      payload.amount = Math.max(0, Number(patch.amount) || 0)
+      payload.amount = Math.max(0, roundMoney(Number(patch.amount) || 0))
     }
     if (patch.dueDate !== undefined) {
       payload.due_date =
         patch.dueDate && patch.dueDate.trim() ? patch.dueDate.trim() : null
     }
-    if (patch.status !== undefined) payload.status = patch.status
     if (patch.adminNote !== undefined) {
       payload.admin_note = patch.adminNote.trim()
     }
@@ -958,6 +1340,7 @@ export const adminRepo = {
         cleanPlaceholder(TRIP_DATA.organiserPhone),
       ),
       upi_id: pickString(privVal.upi_id, cleanPlaceholder(TRIP_DATA.upiId)),
+      upi_name: pickString(privVal.upi_name, cleanPlaceholder(TRIP_DATA.upiName)),
     }
 
     return { publicDetails, privateDetails, extraPublicFields }

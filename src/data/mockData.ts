@@ -1,5 +1,5 @@
 import { TRIP_DATA } from './trip'
-import type { Charge, Guest, Poll } from './types'
+import type { Charge, Guest, Payment, Poll } from './types'
 
 export interface MockGuest extends Guest {
   inviteCode: string
@@ -90,7 +90,7 @@ export const INITIAL_CREW: MockGuest[] = [
     tagline: 'Clearing Friday work calls before 10 AM.',
     inviteCode: 'CREW83W7',
     initials: 'L8',
-    role: 'crew',
+    role: 'guest',
     rsvp: 'pending',
     accent: 'magenta',
   },
@@ -101,7 +101,7 @@ export const INITIAL_CREW: MockGuest[] = [
     tagline: 'Claims he packs light; brings two speakers.',
     inviteCode: 'CREW95X2',
     initials: 'L9',
-    role: 'crew',
+    role: 'guest',
     rsvp: 'pending',
     accent: 'teal',
   },
@@ -152,6 +152,85 @@ export function buildInitialCharges(): Charge[] {
   return charges
 }
 
+export function buildInitialPayments(): Payment[] {
+  const payments: Payment[] = []
+  const now = '2026-12-04T12:00:00+05:30'
+
+  for (const guest of INITIAL_CREW) {
+    const isGroom = guest.role === 'groom'
+    const isOrganiser = guest.role === 'organiser'
+
+    if (!isGroom) {
+      payments.push({
+        id: `pay-${guest.id}-villa`,
+        guestId: guest.id,
+        chargeId: `chg-${guest.id}-villa`,
+        amount: 9500,
+        method: 'upi',
+        reference: `UTR${guest.id.toUpperCase()}01`,
+        note: 'Villa advance',
+        paidOn: '2026-12-04',
+        status: 'confirmed',
+        adminNote: '',
+        createdAt: now,
+        updatedAt: now,
+        confirmedAt: now,
+      })
+    }
+
+    if (isOrganiser) {
+      payments.push({
+        id: `pay-${guest.id}-supplies`,
+        guestId: guest.id,
+        chargeId: `chg-${guest.id}-supplies`,
+        amount: 4200,
+        method: 'bank',
+        reference: 'ORG-SUP-01',
+        note: 'Supplies settled',
+        paidOn: '2026-12-05',
+        status: 'confirmed',
+        adminNote: '',
+        createdAt: now,
+        updatedAt: now,
+        confirmedAt: now,
+      })
+      payments.push({
+        id: `pay-${guest.id}-convoy`,
+        guestId: guest.id,
+        chargeId: `chg-${guest.id}-convoy`,
+        amount: 2500,
+        method: 'cash',
+        reference: '',
+        note: '',
+        paidOn: '2026-12-05',
+        status: 'confirmed',
+        adminNote: '',
+        createdAt: now,
+        updatedAt: now,
+        confirmedAt: now,
+      })
+    } else if (guest.id === 'guest-3' || guest.id === 'guest-4') {
+      payments.push({
+        id: `pay-${guest.id}-supplies`,
+        guestId: guest.id,
+        chargeId: `chg-${guest.id}-supplies`,
+        amount: 2100,
+        method: 'upi',
+        reference: `UTR${guest.id.toUpperCase()}02`,
+        note: 'Half paid via UPI',
+        paidOn: '2026-12-06',
+        status: 'submitted',
+        adminNote: '',
+        createdAt: now,
+        updatedAt: now,
+        confirmedAt: null,
+      })
+    }
+  }
+
+  return payments
+}
+
 export interface MockVoteRecord {
   pollId: string
   optionId: string
@@ -170,7 +249,7 @@ export interface MockPollSeed {
 export const INITIAL_POLL_SEEDS: MockPollSeed[] = [
   {
     id: 'poll-1',
-    question: 'Day 1 dinner at The Lake Hideout?',
+    question: 'Day 1 dinner at at property?',
     closesAtIso: '2026-12-08T21:00:00+05:30',
     isOpen: true,
     options: [

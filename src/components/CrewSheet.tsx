@@ -1,7 +1,7 @@
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { RotateCw, X } from 'lucide-react'
-import { useState } from 'react'
-import { useTripSettings, type AccentToken, type Guest, type RsvpStatus } from '../data'
+import { X } from 'lucide-react'
+import { useTripSettings, type Guest, type RsvpStatus } from '../data'
+import { resolveCoverUrl } from '../lib/siteConfig'
 import { useText } from '../lib/texts'
 
 interface CrewSheetProps {
@@ -16,121 +16,72 @@ const SPRING_MOTION = {
   damping: 28,
 }
 
-const RING_GRADIENT: Record<AccentToken, string> = {
-  magenta: 'linear-gradient(135deg, #FF2E93 0%, #D4AF37 100%)',
-  cyan: 'linear-gradient(135deg, #22D3EE 0%, #14B8A6 100%)',
-  teal: 'linear-gradient(135deg, #14B8A6 0%, #22D3EE 100%)',
-  coral: 'linear-gradient(135deg, #FF7A59 0%, #FF2E93 100%)',
-  gold: 'linear-gradient(135deg, #FFF0C2 0%, #D4AF37 100%)',
+const RSVP_DOT: Record<RsvpStatus, { label: string; dotClass: string }> = {
+  in: { label: 'In', dotClass: 'bg-teal shadow-[0_0_8px_rgba(20,184,166,0.6)]' },
+  out: { label: 'Out', dotClass: 'bg-coral' },
+  pending: { label: 'Pending', dotClass: 'bg-gold/80' },
 }
 
-const RSVP_CHIP_CLASS: Record<RsvpStatus, string> = {
-  in: 'border-teal/50 bg-teal/15 text-teal',
-  out: 'border-coral/50 bg-coral/15 text-coral',
-  pending: 'border-gold/45 bg-gold/12 text-gold',
-}
-
-function CrewFlipCard({
+function CrewAvatar({
   guest,
-  flipHint,
+  size = 'md',
 }: {
   guest: Guest
-  flipHint: string
+  size?: 'sm' | 'md' | 'lg'
 }) {
-  const prefersReducedMotion = useReducedMotion()
-  const [flipped, setFlipped] = useState(false)
+  const photoUrl = resolveCoverUrl(guest.photoPath)
+  const sizeClass =
+    size === 'lg'
+      ? 'h-12 w-12 text-sm'
+      : size === 'sm'
+        ? 'h-6 w-6 text-[9px]'
+        : 'h-10 w-10 text-xs'
 
   return (
-    <div style={{ perspective: '900px' }} className="h-[192px]">
-      <motion.button
-        type="button"
-        onClick={() => setFlipped((f) => !f)}
-        aria-pressed={flipped}
-        aria-label={`${guest.name}, ${guest.nickname}. ${flipped ? guest.tagline : 'Tap to flip for tagline'}`}
-        animate={
-          prefersReducedMotion
-            ? { opacity: 1 }
-            : { rotateY: flipped ? 180 : 0 }
-        }
-        transition={SPRING_MOTION}
-        style={{ transformStyle: 'preserve-3d' }}
-        className="relative h-full w-full text-left"
-      >
-        {/* Front */}
-        <div
-          style={{
-            backfaceVisibility: 'hidden',
-            WebkitBackfaceVisibility: 'hidden',
-          }}
-          className={`glass-card absolute inset-0 flex flex-col justify-between p-4 ${
-            prefersReducedMotion && flipped ? 'pointer-events-none opacity-0' : ''
-          }`}
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full p-[2px]"
-              style={{ background: RING_GRADIENT[guest.accent] }}
-            >
-              <div className="flex h-full w-full items-center justify-center rounded-full bg-bg text-xs font-semibold tracking-wider text-ivory">
-                {guest.initials}
-              </div>
-            </div>
+    <span
+      className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-gold/40 bg-bg2 font-semibold tracking-wider text-ivory ${sizeClass}`}
+    >
+      {photoUrl ? (
+        <img
+          src={photoUrl}
+          alt={guest.name}
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        guest.initials || '?'
+      )}
+    </span>
+  )
+}
 
-            <span
-              className={`rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider ${
-                RSVP_CHIP_CLASS[guest.rsvp]
-              }`}
-            >
-              {guest.rsvp}
-            </span>
-          </div>
+function RsvpDot({ status, guestName }: { status: RsvpStatus; guestName: string }) {
+  const meta = RSVP_DOT[status]
+  return (
+    <span
+      role="img"
+      aria-label={`${guestName} RSVP: ${meta.label}`}
+      title={meta.label}
+      className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${meta.dotClass}`}
+    />
+  )
+}
 
-          <div>
-            <h3 className="truncate font-display text-base font-semibold text-ivory">
-              {guest.name}
-            </h3>
-            <p className="truncate text-xs text-muted">“{guest.nickname}”</p>
-          </div>
-
-          <p className="inline-flex items-center gap-1 text-[10.5px] text-gold/85">
-            <RotateCw size={10} />
-            <span>{flipHint}</span>
+function CrewRow({ guest }: { guest: Guest }) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5">
+      <div className="flex min-w-0 items-center gap-3">
+        <CrewAvatar guest={guest} size="md" />
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium text-ivory">
+            {guest.name}
+          </p>
+          <p className="truncate text-xs text-muted">
+            {guest.nickname || 'Crew'}
           </p>
         </div>
+      </div>
 
-        {/* Back */}
-        <div
-          style={{
-            backfaceVisibility: 'hidden',
-            WebkitBackfaceVisibility: 'hidden',
-            transform: prefersReducedMotion ? undefined : 'rotateY(180deg)',
-          }}
-          className={`glass-card absolute inset-0 flex flex-col justify-between border-cyan/45 p-4 ${
-            prefersReducedMotion && !flipped ? 'pointer-events-none opacity-0' : ''
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="caps-label text-[10px] text-cyan">
-              {guest.role}
-            </span>
-            <span
-              className={`rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider ${
-                RSVP_CHIP_CLASS[guest.rsvp]
-              }`}
-            >
-              {guest.rsvp}
-            </span>
-          </div>
-
-          <p className="font-display text-sm leading-snug italic text-ivory">
-            “{guest.tagline}”
-          </p>
-
-          <p className="truncate text-[11px] text-muted">
-            {guest.name} · Tap to flip
-          </p>
-        </div>
-      </motion.button>
+      <RsvpDot status={guest.rsvp} guestName={guest.name} />
     </div>
   )
 }
@@ -140,7 +91,11 @@ export function CrewSheet({ open, guests, onClose }: CrewSheetProps) {
   const settings = useTripSettings()
   const eyebrow = useText('crew.eyebrow')
   const title = useText('crew.title')
-  const flipHint = useText('crew.flipHint')
+
+  const grooms = guests.filter((g) => g.role === 'groom')
+  const organisers = guests.filter((g) => g.role === 'organiser')
+  const crew = guests.filter((g) => g.role === 'crew')
+  const extraGuests = guests.filter((g) => g.role === 'guest')
 
   return (
     <AnimatePresence>
@@ -163,8 +118,7 @@ export function CrewSheet({ open, guests, onClose }: CrewSheetProps) {
                   {title}
                 </h2>
                 <p className="mt-1 text-xs text-muted">
-                  {guests.length || settings.crewCount} legends for {settings.groom} · tap any
-                  card to flip.
+                  {guests.length || settings.crewCount} attending the weekend
                 </p>
               </div>
 
@@ -178,10 +132,79 @@ export function CrewSheet({ open, guests, onClose }: CrewSheetProps) {
               </button>
             </header>
 
-            <div className="grid grid-cols-2 gap-3">
-              {guests.map((guest) => (
-                <CrewFlipCard key={guest.id} guest={guest} flipHint={flipHint} />
-              ))}
+            <div className="space-y-5">
+              {grooms.length > 0 && (
+                <section aria-label="Groom" className="space-y-2">
+                  {grooms.map((groom) => (
+                    <div
+                      key={groom.id}
+                      className="glass-card flex items-center justify-between gap-3 p-4"
+                      style={{
+                        background:
+                          'linear-gradient(145deg, rgba(212,175,55,0.12) 0%, rgba(18,26,61,0.85) 100%)',
+                      }}
+                    >
+                      <div className="flex min-w-0 items-center gap-3.5">
+                        <CrewAvatar guest={groom} size="lg" />
+                        <div className="min-w-0">
+                          <p className="caps-label text-[10px] text-gold/90">
+                            Groom
+                          </p>
+                          <h3 className="truncate font-display text-xl font-semibold text-ivory">
+                            {groom.name}
+                          </h3>
+                          {groom.nickname && (
+                            <p className="truncate text-xs text-muted">
+                              {groom.nickname}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <RsvpDot status={groom.rsvp} guestName={groom.name} />
+                    </div>
+                  ))}
+                </section>
+              )}
+
+              {organisers.length > 0 && (
+                <section aria-label="Organisers" className="space-y-2">
+                  <h3 className="caps-label text-gold/85">Organisers</h3>
+                  <div className="space-y-2">
+                    {organisers.map((person) => (
+                      <CrewRow key={person.id} guest={person} />
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {crew.length > 0 && (
+                <section aria-label="Crew" className="space-y-2">
+                  <h3 className="caps-label text-gold/85">Crew</h3>
+                  <div className="space-y-2">
+                    {crew.map((person) => (
+                      <CrewRow key={person.id} guest={person} />
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {extraGuests.length > 0 && (
+                <section aria-label="Guests" className="space-y-2">
+                  <h3 className="caps-label text-gold/85">Guests</h3>
+                  <div className="flex flex-wrap gap-2">
+                    {extraGuests.map((person) => (
+                      <span
+                        key={person.id}
+                        className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.04] py-1.5 pr-3 pl-1.5 text-xs font-medium text-ivory"
+                      >
+                        <CrewAvatar guest={person} size="sm" />
+                        <span>{person.name}</span>
+                        <RsvpDot status={person.rsvp} guestName={person.name} />
+                      </span>
+                    ))}
+                  </div>
+                </section>
+              )}
             </div>
           </div>
         </motion.div>

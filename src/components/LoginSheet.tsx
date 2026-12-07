@@ -47,12 +47,27 @@ function LoginSheetPanel() {
   const prefersReducedMotion = useReducedMotion()
   const {
     prefillCode,
+    hasUrlCode,
+    rememberedCode,
+    rememberedName,
+    loginStartWithCodeEntry,
     loginWithCode,
     closeLoginSheet,
     consumePendingLoginCallback,
   } = useSession()
 
-  const [cells, setCells] = useState<string[]>(() => codeToCells(prefillCode))
+  const canOfferOneTap =
+    !loginStartWithCodeEntry &&
+    !hasUrlCode &&
+    rememberedCode.length === 8 &&
+    rememberedName.length > 0
+
+  const [showCodeEntry, setShowCodeEntry] = useState<boolean>(
+    () => !canOfferOneTap,
+  )
+  const [cells, setCells] = useState<string[]>(() =>
+    loginStartWithCodeEntry ? codeToCells('') : codeToCells(prefillCode),
+  )
   const [error, setError] = useState<string | null>(null)
   const [isChecking, setIsChecking] = useState(false)
   const [matchedGuest, setMatchedGuest] = useState<Guest | null>(null)
@@ -75,8 +90,17 @@ function LoginSheetPanel() {
   )
 
   useEffect(() => {
+    if (!showCodeEntry) {
+      return () => {
+        if (timerRef.current) {
+          window.clearTimeout(timerRef.current)
+          timerRef.current = null
+        }
+      }
+    }
     const focusTimer = window.setTimeout(() => {
-      const firstEmpty = Math.min(7, prefillCode.length)
+      const initialLen = loginStartWithCodeEntry ? 0 : prefillCode.length
+      const firstEmpty = Math.min(7, initialLen)
       inputRefs.current[firstEmpty]?.focus()
     }, 180)
     return () => {
@@ -86,7 +110,7 @@ function LoginSheetPanel() {
         timerRef.current = null
       }
     }
-  }, [prefillCode.length])
+  }, [showCodeEntry, loginStartWithCodeEntry, prefillCode.length])
 
   const submitCode = useCallback(
     async (fullCode: string) => {
@@ -283,60 +307,102 @@ function LoginSheetPanel() {
               </button>
             </div>
 
-            {/* 8-box code input */}
-            <motion.div
-              animate={
-                error && !prefersReducedMotion
-                  ? { x: [0, -6, 6, -4, 4, 0] }
-                  : { x: 0 }
-              }
-              transition={{ duration: 0.32 }}
-              className="mt-5 grid grid-cols-8 gap-1.5"
-            >
-              {cells.map((char, idx) => (
-                <input
-                  key={idx}
-                  ref={(el) => {
-                    inputRefs.current[idx] = el
+            {!showCodeEntry && canOfferOneTap ? (
+              <div className="mt-5 space-y-3">
+                <button
+                  type="button"
+                  disabled={isChecking}
+                  onClick={() => void submitCode(rememberedCode)}
+                  className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-magenta/55 bg-magenta/20 px-4 text-sm font-medium text-ivory shadow-[0_0_22px_rgba(255,46,147,0.22)] transition-opacity hover:bg-magenta/28 disabled:opacity-45"
+                >
+                  <Sparkles size={15} className="text-magenta" />
+                  <span>
+                    {isChecking
+                      ? 'Signing in...'
+                      : `Continue as ${rememberedName}`}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isChecking}
+                  onClick={() => {
+                    setError(null)
+                    setCells(codeToCells(rememberedCode))
+                    setShowCodeEntry(true)
                   }}
-                  type="text"
-                  inputMode="text"
-                  autoCapitalize="characters"
-                  autoComplete={idx === 0 ? 'one-time-code' : 'off'}
-                  maxLength={8}
-                  value={char}
-                  aria-label={`Code character ${idx + 1} of 8`}
-                  onChange={(e) => handleCellChange(idx, e.target.value)}
-                  onKeyDown={(e) => handleKeyDown(idx, e)}
-                  onPaste={(e) => handlePaste(idx, e)}
-                  onFocus={(e) => e.currentTarget.select()}
-                  className={`tabular-lining h-12 w-full rounded-xl border text-center font-sans text-[16px] font-semibold uppercase tracking-wider text-ivory outline-none transition-colors ${
-                    char
-                      ? 'border-cyan/65 bg-cyan/10 shadow-[0_0_12px_rgba(34,211,238,0.18)]'
-                      : 'border-gold/35 bg-bg2/80 focus:border-magenta/70 focus:bg-white/8'
-                  }`}
-                />
-              ))}
-            </motion.div>
+                  className="flex min-h-[44px] w-full items-center justify-center rounded-2xl border border-gold/25 bg-white/5 px-4 text-xs font-medium text-muted transition-colors hover:text-ivory"
+                >
+                  Use a different code
+                </button>
 
-            {error && (
-              <p
-                role="alert"
-                className="mt-3 rounded-xl border border-coral/40 bg-coral/10 px-3 py-2 text-xs text-coral"
-              >
-                {error}
-              </p>
+                {error && (
+                  <p
+                    role="alert"
+                    className="rounded-xl border border-coral/40 bg-coral/10 px-3 py-2 text-xs text-coral"
+                  >
+                    {error}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <>
+                {/* 8-box code input */}
+                <motion.div
+                  animate={
+                    error && !prefersReducedMotion
+                      ? { x: [0, -6, 6, -4, 4, 0] }
+                      : { x: 0 }
+                  }
+                  transition={{ duration: 0.32 }}
+                  className="mt-5 grid grid-cols-8 gap-1.5"
+                >
+                  {cells.map((char, idx) => (
+                    <input
+                      key={idx}
+                      ref={(el) => {
+                        inputRefs.current[idx] = el
+                      }}
+                      type="text"
+                      inputMode="text"
+                      autoCapitalize="characters"
+                      autoComplete={idx === 0 ? 'one-time-code' : 'off'}
+                      maxLength={8}
+                      value={char}
+                      aria-label={`Code character ${idx + 1} of 8`}
+                      onChange={(e) => handleCellChange(idx, e.target.value)}
+                      onKeyDown={(e) => handleKeyDown(idx, e)}
+                      onPaste={(e) => handlePaste(idx, e)}
+                      onFocus={(e) => e.currentTarget.select()}
+                      className={`tabular-lining h-12 w-full rounded-xl border text-center font-sans text-[16px] font-semibold uppercase tracking-wider text-ivory outline-none transition-colors ${
+                        char
+                          ? 'border-cyan/65 bg-cyan/10 shadow-[0_0_12px_rgba(34,211,238,0.18)]'
+                          : 'border-gold/35 bg-bg2/80 focus:border-magenta/70 focus:bg-white/8'
+                      }`}
+                    />
+                  ))}
+                </motion.div>
+
+                {error && (
+                  <p
+                    role="alert"
+                    className="mt-3 rounded-xl border border-coral/40 bg-coral/10 px-3 py-2 text-xs text-coral"
+                  >
+                    {error}
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  disabled={isChecking || joinedCode.length < 8}
+                  onClick={() => void submitCode(joinedCode)}
+                  className="mt-5 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border border-magenta/55 bg-magenta/20 px-4 text-sm font-medium text-ivory shadow-[0_0_22px_rgba(255,46,147,0.22)] transition-opacity hover:bg-magenta/28 disabled:opacity-45"
+                >
+                  <Sparkles size={15} className="text-magenta" />
+                  <span>{isChecking ? 'Checking code...' : loginCta}</span>
+                </button>
+              </>
             )}
-
-            <button
-              type="button"
-              disabled={isChecking || joinedCode.length < 8}
-              onClick={() => void submitCode(joinedCode)}
-              className="mt-5 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border border-magenta/55 bg-magenta/20 px-4 text-sm font-medium text-ivory shadow-[0_0_22px_rgba(255,46,147,0.22)] transition-opacity hover:bg-magenta/28 disabled:opacity-45"
-            >
-              <Sparkles size={15} className="text-magenta" />
-              <span>{isChecking ? 'Checking code...' : loginCta}</span>
-            </button>
 
             {import.meta.env.DEV && (
               <div className="mt-3 flex items-center justify-between text-[11px] text-muted">

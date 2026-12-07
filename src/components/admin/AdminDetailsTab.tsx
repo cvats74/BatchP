@@ -1,4 +1,4 @@
-import { Globe, KeyRound, Save } from 'lucide-react'
+import { Globe, KeyRound } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useToast, useTripSettingsRefresh } from '../../data'
 import {
@@ -8,6 +8,11 @@ import {
   type AdminTripPublicDetails,
 } from '../../data/adminRepo'
 import { mapRpcError } from '../../lib/errors'
+import {
+  ADMIN_INPUT_CLASS,
+  AdminAccordionRow,
+  AdminActionBar,
+} from './AdminPrimitives'
 import { isoToIstLocalInput, istLocalInputToIso } from './adminUtils'
 
 interface AdminDetailsTabProps {
@@ -49,18 +54,32 @@ export function AdminDetailsTab({
   const { showToast } = useToast()
   const refreshSettings = useTripSettingsRefresh()
 
+  const [openSection, setOpenSection] = useState<'public' | 'private' | null>(
+    'public',
+  )
   const [pub, setPub] = useState<AdminTripPublicDetails>(details.publicDetails)
   const [priv, setPriv] = useState<AdminTripPrivateDetails>(
     details.privateDetails,
   )
   const [savingPub, setSavingPub] = useState(false)
   const [savingPriv, setSavingPriv] = useState(false)
+  const [publicError, setPublicError] = useState<string | null>(null)
   const [privateErrors, setPrivateErrors] = useState<string[]>([])
 
-  const handleSavePublic = async (e: FormEvent) => {
-    e.preventDefault()
+  const handleSavePublic = async (e?: FormEvent) => {
+    e?.preventDefault()
     if (savingPub) return
-
+    if (
+      !pub.title.trim() ||
+      !pub.groom.trim() ||
+      !pub.villa_name.trim() ||
+      !pub.place.trim() ||
+      !pub.meeting_point.trim()
+    ) {
+      setPublicError('All text fields are required.')
+      return
+    }
+    setPublicError(null)
     setSavingPub(true)
     try {
       const normalized: AdminTripPublicDetails = {
@@ -86,17 +105,16 @@ export function AdminDetailsTab({
       await refreshSettings()
       showToast('Public trip details saved.', 'success')
     } catch (err) {
-      showToast(
-        mapRpcError(err, 'Unable to save public trip details.').message,
-        'error',
-      )
+      const msg = mapRpcError(err, 'Unable to save public trip details.').message
+      setPublicError(msg)
+      showToast(msg, 'error')
     } finally {
       setSavingPub(false)
     }
   }
 
-  const handleSavePrivate = async (e: FormEvent) => {
-    e.preventDefault()
+  const handleSavePrivate = async (e?: FormEvent) => {
+    e?.preventDefault()
     if (savingPriv) return
 
     const errs = [
@@ -121,12 +139,14 @@ export function AdminDetailsTab({
         host_phone: priv.host_phone.trim(),
         organiser_phone: priv.organiser_phone.trim(),
         upi_id: priv.upi_id.trim(),
+        upi_name: priv.upi_name.trim(),
       }
       await adminRepo.saveTripPrivateDetails(normalized)
       onDetailsChange({
         ...details,
         privateDetails: normalized,
       })
+      await refreshSettings()
       showToast('Private stay & payment details saved.', 'success')
     } catch (err) {
       showToast(
@@ -155,233 +175,271 @@ export function AdminDetailsTab({
   }
 
   return (
-    <div className="space-y-6">
-      {/* Public settings: site_settings 'trip' */}
-      <form
-        onSubmit={(e) => void handleSavePublic(e)}
-        className="glass-card space-y-4 p-4 sm:p-5"
+    <div className="space-y-3">
+      <div className="hidden md:block">
+        <h2 className="text-xl font-semibold text-ivory">Trip Details</h2>
+        <p className="text-sm text-muted">
+          Public weekend info vs. code-gated stay and UPI details (IST +05:30).
+        </p>
+      </div>
+
+      {/* Public details */}
+      <AdminAccordionRow
+        expanded={openSection === 'public'}
+        onToggle={() =>
+          setOpenSection((prev) => (prev === 'public' ? null : 'public'))
+        }
+        title="Public Trip Details"
+        subtitle={`${pub.villa_name} · ${pub.place}`}
+        leading={
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-[#0B1026] text-cyan">
+            <Globe size={17} />
+          </span>
+        }
+        rightMeta={
+          <span className="hidden rounded-full border border-cyan/35 bg-cyan/10 px-2.5 py-0.5 text-xs font-medium text-cyan sm:inline-flex">
+            Everyone
+          </span>
+        }
       >
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan/45 bg-cyan/12 px-2.5 py-0.5 text-[11px] font-medium text-cyan">
-              <Globe size={12} />
-              Visible to everyone
-            </span>
-            <h2 className="mt-2 font-display text-xl font-semibold text-ivory">
-              Public Trip Details
-            </h2>
-            <p className="text-xs text-muted">
-              Stored in <code>site_settings</code> (&lsquo;trip&rsquo;). Times
-              are in IST (+05:30).
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <label className="block space-y-1">
-            <span className="caps-label text-muted">Title</span>
-            <input
-              type="text"
-              required
-              value={pub.title}
-              onChange={(e) => setPub({ ...pub, title: e.target.value })}
-              className="min-h-[44px] w-full rounded-xl border border-gold/30 bg-bg/70 px-3 text-base text-ivory focus:border-cyan focus:outline-none"
-            />
-          </label>
-
-          <label className="block space-y-1">
-            <span className="caps-label text-muted">Groom</span>
-            <input
-              type="text"
-              required
-              value={pub.groom}
-              onChange={(e) => setPub({ ...pub, groom: e.target.value })}
-              className="min-h-[44px] w-full rounded-xl border border-gold/30 bg-bg/70 px-3 text-base text-ivory focus:border-cyan focus:outline-none"
-            />
-          </label>
-
-          <label className="block space-y-1">
-            <span className="caps-label text-muted">Villa name</span>
-            <input
-              type="text"
-              required
-              value={pub.villa_name}
-              onChange={(e) => setPub({ ...pub, villa_name: e.target.value })}
-              className="min-h-[44px] w-full rounded-xl border border-gold/30 bg-bg/70 px-3 text-base text-ivory focus:border-cyan focus:outline-none"
-            />
-          </label>
-
-          <label className="block space-y-1">
-            <span className="caps-label text-muted">Place</span>
-            <input
-              type="text"
-              required
-              value={pub.place}
-              onChange={(e) => setPub({ ...pub, place: e.target.value })}
-              className="min-h-[44px] w-full rounded-xl border border-gold/30 bg-bg/70 px-3 text-base text-ivory focus:border-cyan focus:outline-none"
-            />
-          </label>
-
-          <label className="block space-y-1 sm:col-span-2">
-            <span className="caps-label text-muted">Meeting point</span>
-            <input
-              type="text"
-              required
-              value={pub.meeting_point}
-              onChange={(e) =>
-                setPub({ ...pub, meeting_point: e.target.value })
-              }
-              className="min-h-[44px] w-full rounded-xl border border-gold/30 bg-bg/70 px-3 text-base text-ivory focus:border-cyan focus:outline-none"
-            />
-          </label>
-
-          {(
-            [
-              { key: 'depart_at', label: 'Depart at (IST)' },
-              { key: 'arrive_at', label: 'Arrive at (IST)' },
-              { key: 'leave_at', label: 'Leave at (IST)' },
-              { key: 'home_at', label: 'Home at (IST)' },
-              { key: 'rsvp_deadline', label: 'RSVP deadline (IST)' },
-            ] as const
-          ).map(({ key, label }) => (
-            <label key={key} className="block space-y-1">
-              <span className="caps-label text-muted">{label}</span>
+        <form
+          noValidate
+          onSubmit={(e) => void handleSavePublic(e)}
+          className="space-y-4"
+        >
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-muted">Title</span>
               <input
-                type="datetime-local"
-                required
-                value={isoToIstLocalInput(pub[key])}
-                onChange={(e) => updateTimestampField(key, e.target.value)}
-                className="min-h-[44px] w-full rounded-xl border border-gold/30 bg-bg/70 px-3 text-base text-ivory focus:border-cyan focus:outline-none"
+                type="text"
+                value={pub.title}
+                onChange={(e) => setPub({ ...pub, title: e.target.value })}
+                className={ADMIN_INPUT_CLASS}
               />
             </label>
-          ))}
-        </div>
 
-        <div className="flex justify-end">
-          <button
-            type="submit"
-            disabled={savingPub}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-cyan/55 bg-cyan/18 px-4 text-xs font-semibold text-ivory hover:bg-cyan/26 disabled:opacity-50"
-          >
-            <Save size={14} className="text-cyan" />
-            <span>{savingPub ? 'Saving...' : 'Save public details'}</span>
-          </button>
-        </div>
-      </form>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-muted">Groom</span>
+              <input
+                type="text"
+                value={pub.groom}
+                onChange={(e) => setPub({ ...pub, groom: e.target.value })}
+                className={ADMIN_INPUT_CLASS}
+              />
+            </label>
 
-      {/* Private settings: member_settings 'trip_private' */}
-      <form
-        onSubmit={(e) => void handleSavePrivate(e)}
-        className="glass-card space-y-4 p-4 sm:p-5"
-      >
-        <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/45 bg-gold/12 px-2.5 py-0.5 text-[11px] font-medium text-gold">
-            <KeyRound size={12} />
-            Visible only after entering a code
-          </span>
-          <h2 className="mt-2 font-display text-xl font-semibold text-ivory">
-            Private Stay & Payment Details
-          </h2>
-          <p className="text-xs text-muted">
-            Stored in <code>member_settings</code> (&lsquo;trip_private&rsquo;).
-            Guests see updates on next refresh.
-          </p>
-        </div>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-muted">Villa name</span>
+              <input
+                type="text"
+                value={pub.villa_name}
+                onChange={(e) => setPub({ ...pub, villa_name: e.target.value })}
+                className={ADMIN_INPUT_CLASS}
+              />
+            </label>
 
-        {privateErrors.length > 0 && (
-          <div
-            role="alert"
-            className="rounded-xl border border-coral/45 bg-coral/12 px-3.5 py-2.5 text-xs text-coral"
-          >
-            {privateErrors.map((msg) => (
-              <p key={msg}>{msg}</p>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-muted">Place</span>
+              <input
+                type="text"
+                value={pub.place}
+                onChange={(e) => setPub({ ...pub, place: e.target.value })}
+                className={ADMIN_INPUT_CLASS}
+              />
+            </label>
+
+            <label className="block space-y-1 sm:col-span-2">
+              <span className="text-xs font-medium text-muted">
+                Meeting point
+              </span>
+              <input
+                type="text"
+                value={pub.meeting_point}
+                onChange={(e) =>
+                  setPub({ ...pub, meeting_point: e.target.value })
+                }
+                className={ADMIN_INPUT_CLASS}
+              />
+            </label>
+
+            {(
+              [
+                { key: 'depart_at', label: 'Depart at (IST)' },
+                { key: 'arrive_at', label: 'Arrive at (IST)' },
+                { key: 'leave_at', label: 'Leave at (IST)' },
+                { key: 'home_at', label: 'Home at (IST)' },
+                { key: 'rsvp_deadline', label: 'RSVP deadline (IST)' },
+              ] as const
+            ).map(({ key, label }) => (
+              <label key={key} className="block space-y-1">
+                <span className="text-xs font-medium text-muted">{label}</span>
+                <input
+                  type="datetime-local"
+                  value={isoToIstLocalInput(pub[key])}
+                  onChange={(e) => updateTimestampField(key, e.target.value)}
+                  className={ADMIN_INPUT_CLASS}
+                />
+              </label>
             ))}
           </div>
-        )}
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className="block space-y-1 sm:col-span-2">
-            <span className="caps-label text-muted">Villa Address</span>
-            <textarea
-              rows={2}
-              value={priv.address}
-              onChange={(e) => setPriv({ ...priv, address: e.target.value })}
-              placeholder="Full villa street address & landmark"
-              className="w-full rounded-xl border border-gold/30 bg-bg/70 px-3 py-2.5 text-base text-ivory placeholder:text-muted/50 focus:border-cyan focus:outline-none"
-            />
-          </label>
+          {publicError && (
+            <p role="alert" className="text-sm text-coral">
+              {publicError}
+            </p>
+          )}
 
-          <label className="block space-y-1">
-            <span className="caps-label text-muted">Maps URL</span>
-            <input
-              type="url"
-              value={priv.maps_url}
-              onChange={(e) => setPriv({ ...priv, maps_url: e.target.value })}
-              placeholder="https://maps.google.com/..."
-              className="min-h-[44px] w-full rounded-xl border border-gold/30 bg-bg/70 px-3 text-base text-ivory placeholder:text-muted/50 focus:border-cyan focus:outline-none"
-            />
-          </label>
+          <AdminActionBar
+            saving={savingPub}
+            saveLabel="Save public"
+            saveAsSubmit
+            onCancel={() => {
+              setPub(details.publicDetails)
+              setPublicError(null)
+              setOpenSection(null)
+            }}
+          />
+        </form>
+      </AdminAccordionRow>
 
-          <label className="block space-y-1">
-            <span className="caps-label text-muted">Listing URL</span>
-            <input
-              type="url"
-              value={priv.listing_url}
-              onChange={(e) =>
-                setPriv({ ...priv, listing_url: e.target.value })
-              }
-              placeholder="https://airbnb.com/..."
-              className="min-h-[44px] w-full rounded-xl border border-gold/30 bg-bg/70 px-3 text-base text-ivory placeholder:text-muted/50 focus:border-cyan focus:outline-none"
-            />
-          </label>
+      {/* Private details */}
+      <AdminAccordionRow
+        expanded={openSection === 'private'}
+        onToggle={() =>
+          setOpenSection((prev) => (prev === 'private' ? null : 'private'))
+        }
+        title="Private Stay & UPI Details"
+        subtitle={priv.upi_id ? `UPI: ${priv.upi_id}` : 'Code-gated address, phones & UPI'}
+        leading={
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-[#0B1026] text-gold">
+            <KeyRound size={17} />
+          </span>
+        }
+        rightMeta={
+          <span className="hidden rounded-full border border-gold/35 bg-gold/10 px-2.5 py-0.5 text-xs font-medium text-gold sm:inline-flex">
+            Signed in
+          </span>
+        }
+      >
+        <form
+          noValidate
+          onSubmit={(e) => void handleSavePrivate(e)}
+          className="space-y-4"
+        >
+          {privateErrors.length > 0 && (
+            <div
+              role="alert"
+              className="rounded-xl border border-coral/40 bg-coral/12 px-3.5 py-2.5 text-sm text-coral"
+            >
+              {privateErrors.map((msg) => (
+                <p key={msg}>{msg}</p>
+              ))}
+            </div>
+          )}
 
-          <label className="block space-y-1">
-            <span className="caps-label text-muted">Host phone</span>
-            <input
-              type="tel"
-              value={priv.host_phone}
-              onChange={(e) => setPriv({ ...priv, host_phone: e.target.value })}
-              placeholder="+91 98..."
-              className="min-h-[44px] w-full rounded-xl border border-gold/30 bg-bg/70 px-3 text-base text-ivory placeholder:text-muted/50 focus:border-cyan focus:outline-none"
-            />
-          </label>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="block space-y-1 sm:col-span-2">
+              <span className="text-xs font-medium text-muted">
+                Villa Address
+              </span>
+              <textarea
+                rows={2}
+                value={priv.address}
+                onChange={(e) => setPriv({ ...priv, address: e.target.value })}
+                placeholder="Full villa street address & landmark"
+                className="w-full rounded-xl border border-white/15 bg-[#0B1026] px-3.5 py-2.5 text-base text-ivory placeholder:text-muted/50 focus:border-cyan focus:outline-none"
+              />
+            </label>
 
-          <label className="block space-y-1">
-            <span className="caps-label text-muted">Organiser phone</span>
-            <input
-              type="tel"
-              value={priv.organiser_phone}
-              onChange={(e) =>
-                setPriv({ ...priv, organiser_phone: e.target.value })
-              }
-              placeholder="+91 98..."
-              className="min-h-[44px] w-full rounded-xl border border-gold/30 bg-bg/70 px-3 text-base text-ivory placeholder:text-muted/50 focus:border-cyan focus:outline-none"
-            />
-          </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-muted">Maps URL</span>
+              <input
+                type="url"
+                value={priv.maps_url}
+                onChange={(e) => setPriv({ ...priv, maps_url: e.target.value })}
+                placeholder="https://maps.google.com/..."
+                className={ADMIN_INPUT_CLASS}
+              />
+            </label>
 
-          <label className="block space-y-1 sm:col-span-2">
-            <span className="caps-label text-muted">UPI ID</span>
-            <input
-              type="text"
-              value={priv.upi_id}
-              onChange={(e) => setPriv({ ...priv, upi_id: e.target.value })}
-              placeholder="name@upi"
-              className="min-h-[44px] w-full rounded-xl border border-gold/30 bg-bg/70 px-3 text-base text-ivory placeholder:text-muted/50 focus:border-cyan focus:outline-none"
-            />
-          </label>
-        </div>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-muted">Listing URL</span>
+              <input
+                type="url"
+                value={priv.listing_url}
+                onChange={(e) =>
+                  setPriv({ ...priv, listing_url: e.target.value })
+                }
+                placeholder="https://airbnb.com/..."
+                className={ADMIN_INPUT_CLASS}
+              />
+            </label>
 
-        <div className="flex justify-end">
-          <button
-            type="submit"
-            disabled={savingPriv}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-gold/55 bg-gold/18 px-4 text-xs font-semibold text-ivory hover:bg-gold/26 disabled:opacity-50"
-          >
-            <Save size={14} className="text-gold" />
-            <span>{savingPriv ? 'Saving...' : 'Save private details'}</span>
-          </button>
-        </div>
-      </form>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-muted">Host phone</span>
+              <input
+                type="tel"
+                value={priv.host_phone}
+                onChange={(e) =>
+                  setPriv({ ...priv, host_phone: e.target.value })
+                }
+                placeholder="+91 98..."
+                className={ADMIN_INPUT_CLASS}
+              />
+            </label>
+
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-muted">
+                Organiser phone
+              </span>
+              <input
+                type="tel"
+                value={priv.organiser_phone}
+                onChange={(e) =>
+                  setPriv({ ...priv, organiser_phone: e.target.value })
+                }
+                placeholder="+91 98..."
+                className={ADMIN_INPUT_CLASS}
+              />
+            </label>
+
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-muted">UPI ID</span>
+              <input
+                type="text"
+                value={priv.upi_id}
+                onChange={(e) => setPriv({ ...priv, upi_id: e.target.value })}
+                placeholder="name@upi"
+                className={ADMIN_INPUT_CLASS}
+              />
+            </label>
+
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-muted">
+                UPI Payee Name
+              </span>
+              <input
+                type="text"
+                value={priv.upi_name}
+                onChange={(e) => setPriv({ ...priv, upi_name: e.target.value })}
+                placeholder="Organiser bank name"
+                className={ADMIN_INPUT_CLASS}
+              />
+            </label>
+          </div>
+
+          <AdminActionBar
+            saving={savingPriv}
+            saveLabel="Save private"
+            saveAsSubmit
+            onCancel={() => {
+              setPriv(details.privateDetails)
+              setPrivateErrors([])
+              setOpenSection(null)
+            }}
+          />
+        </form>
+      </AdminAccordionRow>
     </div>
   )
 }

@@ -52,6 +52,9 @@ async function main() {
   const adminClient = makeClient()
   const anonClient = makeClient()
   let testChargeId = null
+  let testPayChargeId = null
+  let testGuestAId = null
+  let testGuestBId = null
   let testPollId = null
   let testScheduleId = null
   let testCoverPath = null
@@ -329,14 +332,74 @@ async function main() {
       }
     }
 
-    // 5e. Upsert and restore 'appearance', 'texts', and 'layout' in site_settings
+    // 5e. Upsert, verify round-trip, and restore 'appearance', 'texts', and 'layout' in site_settings
     const smokeSiteKeys = [
-      { key: 'appearance', testValue: { poster: { mode: 'generated', path: '', focalX: 50, focalY: 50, overlay: 0.5 }, covers: { stay: [], countdown: [], planDay1: [], planDay2: [], planDay3: [] }, _smoke: true } },
-      { key: 'texts', testValue: { 'home.tagline': 'Smoke Test Tagline' } },
-      { key: 'layout', testValue: { homeTiles: [{ id: 'hero', visible: true }], _smoke: true } },
+      {
+        key: 'appearance',
+        testValue: {
+          poster: {
+            mode: 'generated',
+            template: 'neon-sign',
+            accent: 'cyan',
+            copy: {
+              kicker: { mode: 'custom', custom: 'VIP NIGHT', visible: true },
+              name: { mode: 'auto', custom: '', visible: true },
+              title: { mode: 'auto', custom: '', visible: true },
+              tagline: { mode: 'auto', custom: '', visible: true },
+              date: { mode: 'auto', custom: '', visible: true },
+              location: { mode: 'auto', custom: '', visible: false },
+              footer: { mode: 'auto', custom: '', visible: true },
+              cta: { mode: 'auto', custom: '', visible: true },
+            },
+            path: '',
+            focalX: 50,
+            focalY: 50,
+            overlay: 0.5,
+          },
+          covers: {
+            stay: [],
+            countdown: [],
+            planDay1: [],
+            planDay2: [],
+            planDay3: [],
+          },
+          _smoke: true,
+        },
+        verify: (val) =>
+          val?.poster?.template === 'neon-sign' &&
+          val?.poster?.accent === 'cyan' &&
+          val?.poster?.copy?.kicker?.custom === 'VIP NIGHT' &&
+          val?.poster?.copy?.location?.visible === false,
+      },
+      {
+        key: 'texts',
+        testValue: { 'home.tagline': 'Smoke Test Tagline' },
+        verify: (val) => val?.['home.tagline'] === 'Smoke Test Tagline',
+      },
+      {
+        key: 'layout',
+        testValue: {
+          homeTiles: [
+            { id: 'hero', visible: true, w: 2, h: 'l' },
+            { id: 'countdown', visible: true, w: 2, h: 's' },
+            { id: 'stay', visible: true, w: 1, h: 'm' },
+            { id: 'rsvp', visible: true, w: 1, h: 'm' },
+            { id: 'nextUp', visible: true, w: 2, h: 'm' },
+            { id: 'moments', visible: true, w: 1, h: 'l' },
+            { id: 'crew', visible: true, w: 1, h: 's' },
+          ],
+          _smoke: true,
+        },
+        verify: (val) =>
+          Array.isArray(val?.homeTiles) &&
+          val.homeTiles[0]?.w === 2 &&
+          val.homeTiles[0]?.h === 'l' &&
+          val.homeTiles[2]?.w === 1 &&
+          val.homeTiles[6]?.h === 's',
+      },
     ]
 
-    for (const { key, testValue } of smokeSiteKeys) {
+    for (const { key, testValue, verify } of smokeSiteKeys) {
       const { data: existingRow, error: readErr } = await adminClient
         .from('site_settings')
         .select('key, value')
@@ -363,6 +426,19 @@ async function main() {
       if (upErr) {
         fail(`admin.site_settings.${key}.upsert`, upErr.message)
         continue
+      }
+
+      const { data: roundTripRow, error: rtErr } = await adminClient
+        .from('site_settings')
+        .select('value')
+        .eq('key', key)
+        .maybeSingle()
+
+      if (rtErr || !verify(roundTripRow?.value)) {
+        fail(
+          `admin.site_settings.${key}.roundtrip`,
+          rtErr?.message ?? 'Stored JSON shape did not round-trip',
+        )
       }
 
       if (existingRow) {
@@ -580,7 +656,294 @@ async function main() {
         'Anonymous session unexpectedly uploaded to covers',
       )
     }
+
+    // Payments v2 end-to-end + RLS isolation check using isolated disposable guests
+    const suffix = randomUUID().replace(/-/g, '').slice(0, 5).toUpperCase()
+    const codeA = `SMKA${suffix.slice(0, 4)}`
+    const codeB = `SMKB${suffix.slice(0, 4)}`
+
+    const { data: guestARow, error: gaErr } = await adminClient
+      .from('guests')
+      .insert({
+        name: '__smoke_pay_a__',
+        nickname: 'Smoke A',
+        tagline: 'Smoke test',
+        initials: 'SA',
+        role: 'guest',
+        accent: 'cyan',
+        rsvp_status: 'in',
+        invite_code: codeA,
+      })
+      .select('id')
+      .single()
+    if (gaErr || !guestARow?.id) {
+      fail('payments_v2.setup_guest_a', gaErr?.message ?? 'No row')
+    } else {
+      testGuestAId = guestARow.id
+    }
+
+    const { data: guestBRow, error: gbErr } = await adminClient
+      .from('guests')
+      .insert({
+        name: '__smoke_pay_b__',
+        nickname: 'Smoke B',
+        tagline: 'Smoke test',
+        initials: 'SB',
+        role: 'guest',
+        accent: 'magenta',
+        rsvp_status: 'in',
+        invite_code: codeB,
+      })
+      .select('id')
+      .single()
+    if (gbErr || !guestBRow?.id) {
+      fail('payments_v2.setup_guest_b', gbErr?.message ?? 'No row')
+    } else {
+      testGuestBId = guestBRow.id
+    }
+
+    if (testGuestAId && testGuestBId) {
+      const { data: chRow, error: chErr } = await adminClient
+        .from('charges')
+        .insert({
+          guest_id: testGuestAId,
+          title: '__smoke_pay_charge__',
+          amount: 1000,
+          currency: 'INR',
+          admin_note: 'smoke v2',
+        })
+        .select('id')
+        .single()
+
+      if (chErr || !chRow?.id) {
+        fail('payments_v2.setup_charge', chErr?.message ?? 'No charge')
+      } else {
+        testPayChargeId = chRow.id
+      }
+
+      // Unclaimed anon cannot read payments or charge_balances
+      const { data: anonPayRows } = await anonClient
+        .from('payments')
+        .select('id')
+      const { data: anonCbRows } = await anonClient
+        .from('charge_balances')
+        .select('id')
+      const { error: anonSubmitErr } = await anonClient.rpc('submit_payment', {
+        p_charge_id: testPayChargeId,
+        p_amount: 100,
+        p_method: 'upi',
+        p_reference: 'ANON',
+        p_note: '',
+        p_paid_on: '2026-12-07',
+      })
+
+      if (
+        Array.isArray(anonPayRows) &&
+        anonPayRows.length === 0 &&
+        Array.isArray(anonCbRows) &&
+        anonCbRows.length === 0 &&
+        anonSubmitErr
+      ) {
+        pass('payments_v2.anon_blocked', 'unclaimed reads [] & submit blocked')
+      } else {
+        fail(
+          'payments_v2.anon_blocked',
+          'Unclaimed anon accessed payments/charge_balances or submitted payment',
+        )
+      }
+
+      if (testPayChargeId) {
+        const guestAClient = makeClient()
+        await guestAClient.auth.signInAnonymously()
+        const { error: claimAErr } = await guestAClient.rpc('claim_guest', {
+          p_code: codeA,
+        })
+        if (claimAErr) {
+          fail('payments_v2.claim_a', claimAErr.message)
+        } else {
+          // Submit partial payment (400)
+          const { error: sub1Err } = await guestAClient.rpc('submit_payment', {
+            p_charge_id: testPayChargeId,
+            p_amount: 400,
+            p_method: 'upi',
+            p_reference: 'UTR-SMOKE-1',
+            p_note: 'partial 1',
+            p_paid_on: '2026-12-07',
+          })
+          const { data: aPayList1 } = await guestAClient
+            .from('payments')
+            .select('id, amount, status')
+            .eq('charge_id', testPayChargeId)
+
+          const pay1 = aPayList1?.[0]
+          if (sub1Err || !pay1 || Number(pay1.amount) !== 400) {
+            fail('payments_v2.submit_partial', sub1Err?.message ?? 'missing row')
+          } else {
+            pass('payments_v2.submit_partial', `id=${pay1.id} amt=400`)
+
+            // Update pending payment to 450
+            const { error: updErr } = await guestAClient.rpc(
+              'update_my_payment',
+              {
+                p_payment_id: pay1.id,
+                p_amount: 450,
+                p_method: 'upi',
+                p_reference: 'UTR-SMOKE-2',
+                p_note: 'updated 450',
+                p_paid_on: '2026-12-07',
+              },
+            )
+            const { data: cbAfterUpd } = await guestAClient
+              .from('charge_balances')
+              .select('confirmed_amount, pending_amount')
+              .eq('id', testPayChargeId)
+              .single()
+
+            if (
+              updErr ||
+              Number(cbAfterUpd?.pending_amount) !== 450 ||
+              Number(cbAfterUpd?.confirmed_amount) !== 0
+            ) {
+              fail(
+                'payments_v2.update_my_payment',
+                updErr?.message ?? JSON.stringify(cbAfterUpd),
+              )
+            } else {
+              pass('payments_v2.update_my_payment', 'pending_amount=450')
+            }
+
+            // Admin confirm payment & verify charge_balances math
+            const { error: confErr } = await adminClient
+              .from('payments')
+              .update({
+                status: 'confirmed',
+                confirmed_at: new Date().toISOString(),
+              })
+              .eq('id', pay1.id)
+
+            const { data: cbAfterConf } = await adminClient
+              .from('charge_balances')
+              .select('confirmed_amount, pending_amount, status')
+              .eq('id', testPayChargeId)
+              .single()
+
+            if (
+              confErr ||
+              Number(cbAfterConf?.confirmed_amount) !== 450 ||
+              Number(cbAfterConf?.pending_amount) !== 0
+            ) {
+              fail(
+                'payments_v2.admin_confirm',
+                confErr?.message ?? JSON.stringify(cbAfterConf),
+              )
+            } else {
+              pass(
+                'payments_v2.admin_confirm',
+                `confirmed_amount=450, status=${cbAfterConf?.status}`,
+              )
+            }
+
+            // Submit a second pending payment & delete it
+            const { error: sub2Err } = await guestAClient.rpc('submit_payment', {
+              p_charge_id: testPayChargeId,
+              p_amount: 200,
+              p_method: 'cash',
+              p_reference: '',
+              p_note: 'to delete',
+              p_paid_on: '2026-12-07',
+            })
+            const { data: pay2Rows } = await guestAClient
+              .from('payments')
+              .select('id, status')
+              .eq('charge_id', testPayChargeId)
+              .eq('status', 'submitted')
+
+            const pay2 = pay2Rows?.[0]
+            if (sub2Err || !pay2) {
+              fail('payments_v2.submit_for_delete', sub2Err?.message ?? 'missing')
+            } else {
+              const { error: delPayErr } = await guestAClient.rpc(
+                'delete_my_payment',
+                { p_payment_id: pay2.id },
+              )
+              const { data: cbAfterDel } = await guestAClient
+                .from('charge_balances')
+                .select('confirmed_amount, pending_amount')
+                .eq('id', testPayChargeId)
+                .single()
+
+              if (
+                delPayErr ||
+                Number(cbAfterDel?.confirmed_amount) !== 450 ||
+                Number(cbAfterDel?.pending_amount) !== 0
+              ) {
+                fail(
+                  'payments_v2.delete_my_payment',
+                  delPayErr?.message ?? JSON.stringify(cbAfterDel),
+                )
+              } else {
+                pass('payments_v2.delete_my_payment', 'pending_amount back to 0')
+              }
+            }
+
+            // Guest B isolation check
+            const guestBClient = makeClient()
+            await guestBClient.auth.signInAnonymously()
+            await guestBClient.rpc('claim_guest', { p_code: codeB })
+            const { data: bPayRows } = await guestBClient
+              .from('payments')
+              .select('id')
+              .eq('id', pay1.id)
+            const { data: bCbRows } = await guestBClient
+              .from('charge_balances')
+              .select('id')
+              .eq('id', testPayChargeId)
+            const { error: bUpdErr } = await guestBClient.rpc(
+              'update_my_payment',
+              {
+                p_payment_id: pay1.id,
+                p_amount: 1,
+                p_method: 'upi',
+                p_reference: '',
+                p_note: '',
+                p_paid_on: '2026-12-07',
+              },
+            )
+            if (
+              Array.isArray(bPayRows) &&
+              bPayRows.length === 0 &&
+              Array.isArray(bCbRows) &&
+              bCbRows.length === 0 &&
+              bUpdErr
+            ) {
+              pass(
+                'payments_v2.cross_guest_isolation',
+                'guest B cannot read or modify guest A payments/balances',
+              )
+            } else {
+              fail(
+                'payments_v2.cross_guest_isolation',
+                'Guest B accessed or modified Guest A data',
+              )
+            }
+          }
+        }
+      }
+    }
   } finally {
+    if (testGuestAId) {
+      await adminClient.from('payments').delete().eq('guest_id', testGuestAId)
+      await adminClient.from('charges').delete().eq('guest_id', testGuestAId)
+      await adminClient.from('guests').delete().eq('id', testGuestAId)
+    }
+    if (testGuestBId) {
+      await adminClient.from('payments').delete().eq('guest_id', testGuestBId)
+      await adminClient.from('charges').delete().eq('guest_id', testGuestBId)
+      await adminClient.from('guests').delete().eq('id', testGuestBId)
+    }
+    if (testPayChargeId) {
+      await adminClient.from('charges').delete().eq('id', testPayChargeId)
+    }
     if (testChargeId) {
       await adminClient.from('charges').delete().eq('id', testChargeId)
     }

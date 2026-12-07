@@ -31,7 +31,6 @@ import {
   formatShortDate,
   tripRepo,
   useAppearance,
-  useNeonNight,
   useSession,
   useToast,
   useTripSettings,
@@ -39,6 +38,7 @@ import {
   type ScheduleIcon,
   type ScheduleItem,
 } from '../data'
+import { ProfileButton } from '../components/ProfileMenu'
 import { notifyRepoError } from '../lib/errors'
 import { resolveCoverUrl } from '../lib/siteConfig'
 import { useText } from '../lib/texts'
@@ -135,12 +135,10 @@ export function PlanScreen() {
   const { showToast } = useToast()
   const settings = useTripSettings()
   const appearance = useAppearance()
-  const { isNeonNight, toggleNeonNight } = useNeonNight()
 
   const planEyebrow = useText('plan.eyebrow')
   const planTitle = useText('plan.title')
   const planSubtitle = useText('plan.subtitle')
-  const neonToggleLabel = useText('plan.neonToggle')
   const pollsEyebrow = useText('plan.polls.eyebrow')
   const pollsClosedLabel = useText('plan.polls.closed')
   const pollsOpenLoggedInLabel = useText('plan.polls.openLoggedIn')
@@ -277,8 +275,8 @@ export function PlanScreen() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[390px] px-4 pt-4 pb-32">
-      <header className="mb-4 flex items-start justify-between gap-2">
+    <div className="mx-auto w-full max-w-[390px] px-4 pt-[max(16px,env(safe-area-inset-top))] pb-32">
+      <header className="mb-4 flex items-start justify-between gap-3">
         <div>
           <p className="caps-label text-gold/90">{planEyebrow}</p>
           <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight text-ivory">
@@ -287,22 +285,7 @@ export function PlanScreen() {
           <p className="mt-1 text-xs text-muted">{planSubtitle}</p>
         </div>
 
-        <button
-          type="button"
-          onClick={toggleNeonNight}
-          aria-pressed={isNeonNight}
-          className={`mt-1 flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-[11px] font-medium transition-colors ${
-            isNeonNight
-              ? 'border-magenta/70 bg-magenta/20 text-ivory shadow-[0_0_16px_rgba(255,46,147,0.35)]'
-              : 'border-gold/30 bg-white/5 text-muted hover:text-ivory'
-          }`}
-        >
-          <Sparkles
-            size={12}
-            className={isNeonNight ? 'text-magenta' : 'text-cyan'}
-          />
-          <span>{neonToggleLabel}</span>
-        </button>
+        <ProfileButton className="mt-0.5" />
       </header>
 
       {/* Segmented Control: Schedule | Polls */}

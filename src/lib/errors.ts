@@ -3,6 +3,10 @@ export type AppErrorCode =
   | 'poll_closed'
   | 'photo_limit'
   | 'bad_code'
+  | 'bad_amount'
+  | 'too_many_pending'
+  | 'payment_not_editable'
+  | 'charge_not_found'
   | 'network'
   | 'unknown'
 
@@ -104,6 +108,34 @@ export function mapRpcError(err: unknown, fallbackMessage?: string): RepoError {
     return new RepoError(
       'unknown',
       'This charge was already marked paid or updated.',
+    )
+  }
+
+  if (lower.includes('bad_amount')) {
+    return new RepoError(
+      'bad_amount',
+      'Enter an amount between Rs 0.01 and Rs 10,00,000.',
+    )
+  }
+
+  if (lower.includes('too_many_pending')) {
+    return new RepoError(
+      'too_many_pending',
+      'Too many pending payments right now. Wait for the organiser to confirm or edit an existing one.',
+    )
+  }
+
+  if (lower.includes('payment_not_editable')) {
+    return new RepoError(
+      'payment_not_editable',
+      'Only pending payments awaiting confirmation can be edited or deleted.',
+    )
+  }
+
+  if (lower.includes('charge_not_found')) {
+    return new RepoError(
+      'charge_not_found',
+      'That charge could not be found for your account.',
     )
   }
 

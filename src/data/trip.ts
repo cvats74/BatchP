@@ -22,6 +22,7 @@ export const TRIP_DATA: TripStaticData = {
   hostPhone: '[PHONE]',
   organiserPhone: '[PHONE]',
   upiId: '[UPI ID]',
+  upiName: '',
   crewPlaceholder: '[NAME / NICKNAME x N]',
   crewCount: 9,
 }
@@ -35,6 +36,7 @@ export function stripPrivateTripFields(data: TripStaticData): TripStaticData {
     hostPhone: '',
     organiserPhone: '',
     upiId: '',
+    upiName: '',
   }
 }
 
@@ -169,7 +171,7 @@ export const SCHEDULE_ITEMS: ScheduleItem[] = [
   {
     id: 'sch-105',
     day: 1,
-    title: 'Arrive at The Lake Hideout',
+    title: 'Arrive at the property',
     subtitle: 'Estimated check-in, room draw & mountain air',
     startIso: '2026-12-11T18:00:00+05:30', // ESTIMATE
     endIso: '2026-12-11T19:30:00+05:30',
@@ -259,7 +261,7 @@ export const SCHEDULE_ITEMS: ScheduleItem[] = [
   {
     id: 'sch-206',
     day: 2,
-    title: 'NEON NIGHT',
+    title: 'WINTER NIGHT',
     subtitle: 'Lights down, loud synth & midnight roast for Monty',
     startIso: '2026-12-12T21:30:00+05:30',
     endIso: '2026-12-13T01:30:00+05:30',
@@ -289,7 +291,7 @@ export const SCHEDULE_ITEMS: ScheduleItem[] = [
     subtitle: 'Room sweep, group photo & keys back to the host',
     startIso: '2026-12-13T08:50:00+05:30',
     endIso: '2026-12-13T09:30:00+05:30',
-    location: 'The Lake Hideout Gate',
+    location: 'Bhimtal',
     accent: 'cyan',
     icon: 'compass',
   },

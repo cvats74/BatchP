@@ -12,14 +12,14 @@ import {
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { EmptyMomentsCard } from '../components/EmptyMomentsCard'
+import { ProfileButton } from '../components/ProfileMenu'
 import { UploadSheet } from '../components/UploadSheet'
 import {
   tripRepo,
   useSession,
   useToast,
-  useTripSettings,
   type Guest,
-  type OfficialImage,
   type Photo,
 } from '../data'
 import { notifyRepoError } from '../lib/errors'
@@ -34,17 +34,6 @@ const SPRING_MOTION = {
   damping: 28,
 }
 
-const ASPECT_CLASS: Record<OfficialImage['aspectRatio'], string> = {
-  tall: 'aspect-[3/4]',
-  portrait: 'aspect-[4/5]',
-  square: 'aspect-square',
-  landscape: 'aspect-[4/3]',
-}
-
-type WallItem =
-  | { kind: 'photo'; id: string; photo: Photo }
-  | { kind: 'official'; id: string; official: OfficialImage }
-
 function formatPhotoTime(iso: string): string {
   const ms = Date.now() - new Date(iso).getTime()
   const mins = Math.floor(ms / 60000)
@@ -57,7 +46,7 @@ function formatPhotoTime(iso: string): string {
 }
 
 function MomentFullscreenViewer({
-  items,
+  photos,
   guests,
   activeIndex,
   activeGuestId,
@@ -66,7 +55,7 @@ function MomentFullscreenViewer({
   onDeletePhoto,
   onClose,
 }: {
-  items: WallItem[]
+  photos: Photo[]
   guests: Guest[]
   activeIndex: number | null
   activeGuestId: string | null
@@ -80,7 +69,7 @@ function MomentFullscreenViewer({
   const [zoomedIndex, setZoomedIndex] = useState<number | null>(null)
   const [downloading, setDownloading] = useState(false)
 
-  const current = activeIndex !== null ? items[activeIndex] : null
+  const current = activeIndex !== null ? photos[activeIndex] : null
   const zoomed = activeIndex !== null && zoomedIndex === activeIndex
 
   const toggleZoom = () => {
@@ -89,18 +78,13 @@ function MomentFullscreenViewer({
   }
 
   const handleDownload = async () => {
-    if (
-      !current ||
-      current.kind !== 'photo' ||
-      activeIndex === null ||
-      downloading
-    ) {
+    if (!current || activeIndex === null || downloading) {
       return
     }
     setDownloading(true)
     try {
       const filename = `monty-weekend-${activeIndex + 1}.jpg`
-      const outcome = await downloadImageAsJpeg(current.photo.url, filename)
+      const outcome = await downloadImageAsJpeg(current.url, filename)
       if (outcome === 'downloaded') {
         showToast(`Saved ${filename}`, 'success')
       }
@@ -121,7 +105,7 @@ function MomentFullscreenViewer({
       onClose()
       return
     }
-    if (info.offset.x < -55 && activeIndex < items.length - 1) {
+    if (info.offset.x < -55 && activeIndex < photos.length - 1) {
       onChangeIndex(activeIndex + 1)
     } else if (info.offset.x > 55 && activeIndex > 0) {
       onChangeIndex(activeIndex - 1)
@@ -129,17 +113,14 @@ function MomentFullscreenViewer({
   }
 
   const uploaderName = useMemo(() => {
-    if (!current || current.kind !== 'photo') return ''
-    if (current.photo.uploaderName) return current.photo.uploaderName
-    const g = guests.find((item) => item.id === current.photo.guestId)
+    if (!current) return ''
+    if (current.uploaderName) return current.uploaderName
+    const g = guests.find((item) => item.id === current.guestId)
     return g?.name ?? 'Crew member'
   }, [current, guests])
 
   const canDelete =
-    Boolean(current) &&
-    current?.kind === 'photo' &&
-    isLoggedIn &&
-    activeGuestId === current.photo.guestId
+    Boolean(current) && isLoggedIn && activeGuestId === current?.guestId
 
   return (
     <AnimatePresence>
@@ -147,11 +128,7 @@ function MomentFullscreenViewer({
         <motion.div
           role="dialog"
           aria-modal="true"
-          aria-label={
-            current.kind === 'photo'
-              ? current.photo.caption || 'Crew photo'
-              : current.official.title
-          }
+          aria-label={current.caption || 'Crew photo'}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -161,39 +138,33 @@ function MomentFullscreenViewer({
           <div className="relative z-20 flex items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="caps-label truncate text-gold/90">
-                {current.kind === 'photo'
-                  ? uploaderName
-                  : current.official.dayLabel}
+                {uploaderName}
               </p>
               <p className="text-xs text-muted">
-                {activeIndex + 1} of {items.length} ·{' '}
-                {current.kind === 'photo'
-                  ? formatPhotoTime(current.photo.createdAt)
-                  : current.official.takenBy}
+                {activeIndex + 1} of {photos.length} ·{' '}
+                {formatPhotoTime(current.createdAt)}
               </p>
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
-              {current.kind === 'photo' && (
-                <button
-                  type="button"
-                  disabled={downloading}
-                  onClick={() => void handleDownload()}
-                  aria-label="Download photo"
-                  className="flex h-11 w-11 items-center justify-center rounded-full border border-gold/35 bg-white/8 text-ivory disabled:opacity-50"
-                >
-                  {downloading ? (
-                    <Loader2 size={17} className="animate-spin text-cyan" />
-                  ) : (
-                    <Download size={17} />
-                  )}
-                </button>
-              )}
+              <button
+                type="button"
+                disabled={downloading}
+                onClick={() => void handleDownload()}
+                aria-label="Download photo"
+                className="flex h-11 w-11 items-center justify-center rounded-full border border-gold/35 bg-white/8 text-ivory disabled:opacity-50"
+              >
+                {downloading ? (
+                  <Loader2 size={17} className="animate-spin text-cyan" />
+                ) : (
+                  <Download size={17} />
+                )}
+              </button>
 
-              {canDelete && current.kind === 'photo' && (
+              {canDelete && (
                 <button
                   type="button"
-                  onClick={() => onDeletePhoto(current.photo.id)}
+                  onClick={() => onDeletePhoto(current.id)}
                   aria-label="Delete photo"
                   className="flex h-11 w-11 items-center justify-center rounded-full border border-coral/50 bg-coral/15 text-coral"
                 >
@@ -242,50 +213,21 @@ function MomentFullscreenViewer({
               animate={{ opacity: 1, scale: zoomed ? 1.65 : 1 }}
               exit={{ opacity: 0 }}
               transition={SPRING_MOTION}
-              style={
-                current.kind === 'official'
-                  ? { background: current.official.gradient }
-                  : undefined
-              }
               className="relative flex aspect-[3/4] w-full max-w-[340px] cursor-grab flex-col justify-between overflow-hidden rounded-[24px] border border-gold/40 bg-bg2 shadow-[0_24px_60px_rgba(0,0,0,0.65)] active:cursor-grabbing"
             >
-              {current.kind === 'photo' ? (
-                <>
-                  {/* Full display resolution loaded in viewer */}
-                  <img
-                    src={current.photo.url}
-                    alt={current.photo.caption || 'Crew moment'}
-                    width={current.photo.width}
-                    height={current.photo.height}
-                    className="h-full w-full object-cover"
-                  />
-                  {current.photo.caption && (
-                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent p-4 pt-10">
-                      <p className="text-sm font-medium text-ivory">
-                        {current.photo.caption}
-                      </p>
-                    </div>
-                  )}
-                </>
-              ) : (
-                <div className="flex h-full flex-col justify-between p-5">
-                  <div className="flex items-center justify-between">
-                    <span className="caps-label rounded-full border border-white/25 bg-black/30 px-2.5 py-1 text-[10px] text-ivory">
-                      {current.official.dayLabel}
-                    </span>
-                    <span className="text-xs text-ivory/80">
-                      {current.official.takenBy}
-                    </span>
-                  </div>
-
-                  <div>
-                    <h2 className="font-display text-2xl font-semibold text-ivory">
-                      {current.official.title}
-                    </h2>
-                    <p className="mt-1 text-sm text-ivory/85">
-                      {current.official.caption}
-                    </p>
-                  </div>
+              {/* Full display resolution loaded in viewer */}
+              <img
+                src={current.url}
+                alt={current.caption || 'Crew moment'}
+                width={current.width}
+                height={current.height}
+                className="h-full w-full object-cover"
+              />
+              {current.caption && (
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent p-4 pt-10">
+                  <p className="text-sm font-medium text-ivory">
+                    {current.caption}
+                  </p>
                 </div>
               )}
             </motion.div>
@@ -311,7 +253,7 @@ function MomentFullscreenViewer({
 
             <button
               type="button"
-              disabled={activeIndex >= items.length - 1}
+              disabled={activeIndex >= photos.length - 1}
               onClick={() => onChangeIndex(activeIndex + 1)}
               aria-label="Next moment"
               className="flex min-h-[44px] items-center gap-1 rounded-full border border-gold/30 bg-white/6 px-4 text-xs text-ivory disabled:opacity-35"
@@ -329,27 +271,21 @@ function MomentFullscreenViewer({
 export function MomentsScreen() {
   const { isLoggedIn, activeGuestId, openLoginSheet } = useSession()
   const { showToast } = useToast()
-  const settings = useTripSettings()
   const { isConstrained } = usePerfBudget()
   const momentsTitle = useText('moments.title')
-  const momentsSubtitle = useText('moments.subtitle')
-  const momentsEmptyTitle = useText('moments.emptyTitle')
-  const momentsEmptySub = useText('moments.emptySub')
 
   const [loading, setLoading] = useState(true)
   const [photos, setPhotos] = useState<Photo[]>([])
-  const [officialImages, setOfficialImages] = useState<OfficialImage[]>([])
   const [guests, setGuests] = useState<Guest[]>([])
-  const [viewerItemId, setViewerItemId] = useState<string | null>(null)
+  const [viewerPhotoId, setViewerPhotoId] = useState<string | null>(null)
   const [uploadOpen, setUploadOpen] = useState(false)
   const [newBadgeCount, setNewBadgeCount] = useState(0)
   const knownPhotoIdsRef = useRef<Set<string>>(new Set())
   const hasLoadedRef = useRef(false)
 
   const refreshWall = useCallback(async () => {
-    const [uploaded, official, crew] = await Promise.all([
+    const [uploaded, crew] = await Promise.all([
       tripRepo.listPhotos(),
-      tripRepo.getOfficialImages(),
       tripRepo.getGuests(),
     ])
     if (hasLoadedRef.current) {
@@ -367,24 +303,18 @@ export function MomentsScreen() {
     }
     knownPhotoIdsRef.current = new Set(uploaded.map((p) => p.id))
     setPhotos(uploaded)
-    setOfficialImages(official)
     setGuests(crew)
     setLoading(false)
   }, [])
 
   useEffect(() => {
     let active = true
-    void Promise.all([
-      tripRepo.listPhotos(),
-      tripRepo.getOfficialImages(),
-      tripRepo.getGuests(),
-    ])
-      .then(([uploaded, official, crew]) => {
+    void Promise.all([tripRepo.listPhotos(), tripRepo.getGuests()])
+      .then(([uploaded, crew]) => {
         if (!active) return
         knownPhotoIdsRef.current = new Set(uploaded.map((p) => p.id))
         hasLoadedRef.current = true
         setPhotos(uploaded)
-        setOfficialImages(official)
         setGuests(crew)
         setLoading(false)
       })
@@ -406,25 +336,11 @@ export function MomentsScreen() {
     }
   }, 20000)
 
-  const wallItems = useMemo<WallItem[]>(() => {
-    const uploadedItems: WallItem[] = photos.map((photo) => ({
-      kind: 'photo',
-      id: photo.id,
-      photo,
-    }))
-    const curatedItems: WallItem[] = officialImages.map((official) => ({
-      kind: 'official',
-      id: official.id,
-      official,
-    }))
-    return [...uploadedItems, ...curatedItems]
-  }, [photos, officialImages])
-
   const viewerIndex = useMemo(() => {
-    if (!viewerItemId) return null
-    const idx = wallItems.findIndex((item) => item.id === viewerItemId)
+    if (!viewerPhotoId) return null
+    const idx = photos.findIndex((item) => item.id === viewerPhotoId)
     return idx >= 0 ? idx : null
-  }, [wallItems, viewerItemId])
+  }, [photos, viewerPhotoId])
 
   const handleOpenUpload = () => {
     if (!isLoggedIn || !activeGuestId) {
@@ -454,7 +370,7 @@ export function MomentsScreen() {
       .deletePhoto(photoId, activeGuestId)
       .then(() => {
         knownPhotoIdsRef.current.delete(photoId)
-        setViewerItemId(null)
+        setViewerPhotoId(null)
         setPhotos((prev) => prev.filter((p) => p.id !== photoId))
         showToast('Photo removed.', 'info')
         void refreshWall()
@@ -469,116 +385,77 @@ export function MomentsScreen() {
     return !photos.some((p) => p.guestId === activeGuestId)
   }, [photos, activeGuestId])
 
-  const renderWallCard = (item: WallItem, idx: number) => {
-    if (item.kind === 'photo') {
-      const uploader =
-        item.photo.uploaderName ??
-        guests.find((g) => g.id === item.photo.guestId)?.name ??
-        'Crew'
-      return (
-        <motion.button
-          key={item.id}
-          type="button"
-          layoutId={!isConstrained ? `moment-card-${item.id}` : undefined}
-          onClick={() => setViewerItemId(item.id)}
-          initial={isConstrained ? false : { opacity: 0, y: 10 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.1 }}
-          transition={{
-            duration: 0.35,
-            delay: isConstrained ? 0 : Math.min(idx, 6) * 0.04,
-          }}
-          className="relative block w-full overflow-hidden rounded-[22px] border border-gold/35 bg-bg2 text-left transition-transform active:scale-[0.98]"
-        >
-          <img
-            src={item.photo.thumbUrl}
-            alt={item.photo.caption || `Photo by ${uploader}`}
-            width={item.photo.width}
-            height={item.photo.height}
-            loading="lazy"
-            decoding="async"
-            className="block h-auto w-full object-cover"
-          />
-          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/82 via-black/35 to-transparent p-3 pt-8">
-            <p className="truncate text-[10.5px] font-medium text-gold/95">
-              {uploader} · {formatPhotoTime(item.photo.createdAt)}
-            </p>
-            {item.photo.caption && (
-              <p className="mt-0.5 line-clamp-2 text-xs text-ivory">
-                {item.photo.caption}
-              </p>
-            )}
-          </div>
-        </motion.button>
-      )
-    }
-
-    const official = item.official
+  const renderPhotoCard = (photo: Photo) => {
+    const uploader =
+      photo.uploaderName ??
+      guests.find((g) => g.id === photo.guestId)?.name ??
+      'Crew'
     return (
       <motion.button
-        key={item.id}
+        key={photo.id}
         type="button"
-        layoutId={!isConstrained ? `moment-card-${item.id}` : undefined}
-        onClick={() => setViewerItemId(item.id)}
-        initial={isConstrained ? false : { opacity: 0, y: 10 }}
-        whileInView={{ opacity: 1, y: 0 }}
+        layoutId={!isConstrained ? `moment-card-${photo.id}` : undefined}
+        onClick={() => setViewerPhotoId(photo.id)}
+        initial={isConstrained ? false : { opacity: 0 }}
+        whileInView={{ opacity: 1 }}
         viewport={{ once: true, amount: 0.1 }}
-        transition={{
-          duration: 0.35,
-          delay: isConstrained ? 0 : Math.min(idx, 6) * 0.04,
-        }}
-        style={{ background: official.gradient }}
-        className={`relative flex w-full flex-col justify-between overflow-hidden rounded-[22px] border border-gold/35 p-3.5 text-left transition-transform active:scale-[0.98] ${
-          ASPECT_CLASS[official.aspectRatio]
-        }`}
+        transition={{ duration: 0.28 }}
+        className="relative block w-full overflow-hidden rounded-[22px] border border-gold/35 bg-bg2 text-left transition-transform active:scale-[0.98]"
       >
-        <span className="caps-label self-start rounded-full border border-white/20 bg-black/25 px-2 py-0.5 text-[9px] text-ivory/90">
-          {official.dayLabel}
-        </span>
-
-        <div>
-          <h2 className="font-display text-base font-semibold text-ivory">
-            {official.title}
-          </h2>
-          <p className="mt-0.5 line-clamp-2 text-[11px] text-ivory/80">
-            {official.caption}
+        <img
+          src={photo.thumbUrl}
+          alt={photo.caption || `Photo by ${uploader}`}
+          width={photo.width}
+          height={photo.height}
+          loading="lazy"
+          decoding="async"
+          className="block h-auto w-full object-cover"
+        />
+        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/82 via-black/35 to-transparent p-3 pt-8">
+          <p className="truncate text-[10.5px] font-medium text-gold/95">
+            {uploader} · {formatPhotoTime(photo.createdAt)}
           </p>
+          {photo.caption && (
+            <p className="mt-0.5 line-clamp-2 text-xs text-ivory">
+              {photo.caption}
+            </p>
+          )}
         </div>
       </motion.button>
     )
   }
 
   return (
-    <div className="mx-auto w-full max-w-[390px] px-4 pt-4 pb-32">
-      <header className="mb-4 flex items-end justify-between gap-3">
-        <div>
-          <p className="caps-label text-gold/90">{settings.villaName}</p>
-          <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight text-ivory">
+    <div className="mx-auto w-full max-w-[390px] px-4 pt-[max(16px,env(safe-area-inset-top))] pb-32">
+      <header className="mb-4 flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-ivory">
             {momentsTitle}
           </h1>
-          <p className="mt-1 text-xs text-muted">{momentsSubtitle}</p>
+
+          <AnimatePresence>
+            {newBadgeCount > 0 && (
+              <motion.button
+                type="button"
+                onClick={() => {
+                  setNewBadgeCount(0)
+                  window.scrollTo({ top: 0, behavior: 'smooth' })
+                }}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-full border border-cyan/50 bg-cyan/15 px-2.5 text-[11px] font-medium text-cyan"
+              >
+                <Sparkles size={11} />
+                <span>
+                  {newBadgeCount} new
+                </span>
+              </motion.button>
+            )}
+          </AnimatePresence>
         </div>
 
-        <AnimatePresence>
-          {newBadgeCount > 0 && (
-            <motion.button
-              type="button"
-              onClick={() => {
-                setNewBadgeCount(0)
-                window.scrollTo({ top: 0, behavior: 'smooth' })
-              }}
-              initial={isConstrained ? { opacity: 0 } : { opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-full border border-cyan/50 bg-cyan/15 px-3 text-[11px] font-medium text-cyan"
-            >
-              <Sparkles size={12} />
-              <span>
-                {newBadgeCount} new {newBadgeCount === 1 ? 'photo' : 'photos'}
-              </span>
-            </motion.button>
-          )}
-        </AnimatePresence>
+        <ProfileButton />
       </header>
 
       {/* Shimmer skeleton state */}
@@ -596,62 +473,24 @@ export function MomentsScreen() {
             <div className="shimmer-skeleton aspect-[4/3] w-full rounded-[22px] border border-gold/20" />
           </div>
         </div>
-      ) : wallItems.length === 0 ? (
-        <div className="glass-card p-6 text-center">
-          <p className="font-display text-xl italic text-ivory">
-            {momentsEmptyTitle}
-          </p>
-          <p className="mt-1 text-xs text-muted">{momentsEmptySub}</p>
+      ) : photos.length === 0 ? (
+        <div className="glass-card p-4">
+          <EmptyMomentsCard onAddMoment={handleOpenUpload} />
         </div>
       ) : (
-        <section aria-label="Moments wall" className="space-y-3">
-          {photos.length > 0 && (
-            <div className="grid grid-cols-2 items-start gap-3">
-              <div className="flex flex-col gap-3">
-                {photos
-                  .map((p, i) => ({
-                    item: { kind: 'photo' as const, id: p.id, photo: p },
-                    idx: i,
-                  }))
-                  .filter(({ idx }) => idx % 2 === 0)
-                  .map(({ item, idx }) => renderWallCard(item, idx))}
-              </div>
-              <div className="flex flex-col gap-3">
-                {photos
-                  .map((p, i) => ({
-                    item: { kind: 'photo' as const, id: p.id, photo: p },
-                    idx: i,
-                  }))
-                  .filter(({ idx }) => idx % 2 === 1)
-                  .map(({ item, idx }) => renderWallCard(item, idx))}
-              </div>
+        <section aria-label="Moments wall">
+          <div className="grid grid-cols-2 items-start gap-3">
+            <div className="flex flex-col gap-3">
+              {photos
+                .filter((_, idx) => idx % 2 === 0)
+                .map((p) => renderPhotoCard(p))}
             </div>
-          )}
-
-          {officialImages.length > 0 && (
-            <div className="grid grid-cols-2 items-start gap-3">
-              <div className="flex flex-col gap-3">
-                {officialImages
-                  .map((o, i) => ({
-                    item: { kind: 'official' as const, id: o.id, official: o },
-                    idx: photos.length + i,
-                    colIdx: i,
-                  }))
-                  .filter(({ colIdx }) => colIdx % 2 === 0)
-                  .map(({ item, idx }) => renderWallCard(item, idx))}
-              </div>
-              <div className="flex flex-col gap-3">
-                {officialImages
-                  .map((o, i) => ({
-                    item: { kind: 'official' as const, id: o.id, official: o },
-                    idx: photos.length + i,
-                    colIdx: i,
-                  }))
-                  .filter(({ colIdx }) => colIdx % 2 === 1)
-                  .map(({ item, idx }) => renderWallCard(item, idx))}
-              </div>
+            <div className="flex flex-col gap-3">
+              {photos
+                .filter((_, idx) => idx % 2 === 1)
+                .map((p) => renderPhotoCard(p))}
             </div>
-          )}
+          </div>
         </section>
       )}
 
@@ -674,16 +513,16 @@ export function MomentsScreen() {
       />
 
       <MomentFullscreenViewer
-        items={wallItems}
+        photos={photos}
         guests={guests}
         activeIndex={viewerIndex}
         activeGuestId={activeGuestId}
         isLoggedIn={isLoggedIn}
         onChangeIndex={(nextIdx) =>
-          setViewerItemId(wallItems[nextIdx]?.id ?? null)
+          setViewerPhotoId(photos[nextIdx]?.id ?? null)
         }
         onDeletePhoto={handleDeletePhoto}
-        onClose={() => setViewerItemId(null)}
+        onClose={() => setViewerPhotoId(null)}
       />
     </div>
   )

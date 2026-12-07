@@ -1,14 +1,16 @@
 import type {
   AccentToken,
+  ChargeBalanceState,
   ChargeStatus,
+  GuestRole,
+  PaymentStatus,
   RsvpStatus,
   ScheduleIcon,
 } from '../../data/types'
+import { formatMoney } from '../../lib/money'
 
 export function formatInr(amount: number): string {
-  return `₹${amount.toLocaleString('en-IN', {
-    maximumFractionDigits: 2,
-  })}`
+  return formatMoney(amount)
 }
 
 export function buildInviteLink(code: string): string {
@@ -84,6 +86,54 @@ export const CHARGE_STATUS_STYLE: Record<
   },
 }
 
+export const CHARGE_BALANCE_STYLE: Record<
+  ChargeBalanceState,
+  { label: string; className: string }
+> = {
+  unpaid: {
+    label: 'Unpaid',
+    className: 'border-coral/45 bg-coral/12 text-coral',
+  },
+  partial: {
+    label: 'Partial',
+    className: 'border-gold/50 bg-gold/12 text-gold',
+  },
+  awaiting: {
+    label: 'Awaiting',
+    className: 'border-cyan/45 bg-cyan/12 text-cyan',
+  },
+  paid: {
+    label: 'Paid',
+    className: 'border-teal/45 bg-teal/12 text-teal',
+  },
+  overpaid: {
+    label: 'Overpaid',
+    className: 'border-magenta/45 bg-magenta/12 text-magenta',
+  },
+  nothing_due: {
+    label: 'Nothing due',
+    className: 'border-white/20 bg-white/10 text-muted',
+  },
+}
+
+export const PAYMENT_STATUS_STYLE: Record<
+  PaymentStatus,
+  { label: string; className: string }
+> = {
+  submitted: {
+    label: 'Awaiting',
+    className: 'border-cyan/45 bg-cyan/12 text-cyan',
+  },
+  confirmed: {
+    label: 'Confirmed',
+    className: 'border-teal/45 bg-teal/12 text-teal',
+  },
+  rejected: {
+    label: 'Rejected',
+    className: 'border-coral/45 bg-coral/12 text-coral',
+  },
+}
+
 export const ACCENT_DOT_CLASS: Record<AccentToken, string> = {
   magenta: 'bg-magenta',
   cyan: 'bg-cyan',
@@ -92,7 +142,14 @@ export const ACCENT_DOT_CLASS: Record<AccentToken, string> = {
   gold: 'bg-gold',
 }
 
-export const ROLE_OPTIONS = ['crew', 'organiser', 'groom'] as const
+export const ROLE_OPTIONS: GuestRole[] = ['groom', 'organiser', 'crew', 'guest']
+
+export const ROLE_LABELS: Record<GuestRole, string> = {
+  groom: 'Groom',
+  organiser: 'Organiser',
+  crew: 'Crew',
+  guest: 'Guest',
+}
 export const ACCENT_OPTIONS: AccentToken[] = [
   'cyan',
   'teal',

@@ -6,11 +6,13 @@ import {
 } from 'framer-motion'
 import { ChevronLeft, ChevronRight, Clock3, MapPin } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import type { ScheduleItem } from '../data'
+import type { HomeTileHeight, HomeTileWidth, ScheduleItem } from '../data'
 import { useText } from '../lib/texts'
 
 interface NextUpTileProps {
   items: ScheduleItem[]
+  w?: HomeTileWidth
+  h?: HomeTileHeight
 }
 
 function formatRelativeChip(startIso: string, endIso: string | undefined, nowMs: number): string {
@@ -45,7 +47,7 @@ function formatEventTime(startIso: string): string {
   })
 }
 
-export function NextUpTile({ items }: NextUpTileProps) {
+export function NextUpTile({ items, w = 2, h = 'm' }: NextUpTileProps) {
   const prefersReducedMotion = useReducedMotion()
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [index, setIndex] = useState(0)
@@ -94,8 +96,51 @@ export function NextUpTile({ items }: NextUpTileProps) {
     nowMs,
   )
 
+  const minHeightClass =
+    h === 's' ? 'min-h-[144px]' : h === 'l' ? 'min-h-[224px]' : 'min-h-[172px]'
+  const padClass = w === 1 || h === 's' ? 'p-4' : 'p-5'
+
+  if (w === 1) {
+    const firstItem = upcomingThree[0]
+    if (!firstItem) return null
+    const firstChip = formatRelativeChip(
+      firstItem.startIso,
+      firstItem.endIso,
+      nowMs,
+    )
+    return (
+      <div
+        className={`glass-card flex h-full flex-col justify-between overflow-hidden ${padClass} ${minHeightClass}`}
+      >
+        <div className="flex items-center justify-between gap-1.5">
+          <span className="caps-label text-gold/90">{eyebrow}</span>
+          <span className="tabular-lining inline-flex shrink-0 items-center gap-1 rounded-full border border-cyan/40 bg-cyan/12 px-2 py-0.5 text-[10px] font-medium text-cyan">
+            <Clock3 size={10} />
+            {firstChip}
+          </span>
+        </div>
+
+        <div className="mt-3">
+          <h3 className="font-display text-lg leading-tight font-semibold text-ivory">
+            {firstItem.title}
+          </h3>
+          <p className="tabular-lining mt-1 text-xs font-medium text-gold">
+            Day {firstItem.day} · {formatEventTime(firstItem.startIso)}
+          </p>
+        </div>
+
+        <p className="mt-2.5 inline-flex items-center gap-1 truncate text-[11px] text-muted">
+          <MapPin size={11} className="shrink-0 text-magenta" />
+          <span className="truncate">{firstItem.location}</span>
+        </p>
+      </div>
+    )
+  }
+
   return (
-    <div className="glass-card col-span-2 overflow-hidden p-5">
+    <div
+      className={`glass-card flex h-full flex-col justify-between overflow-hidden ${padClass} ${minHeightClass}`}
+    >
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="caps-label text-gold/90">{eyebrow}</span>

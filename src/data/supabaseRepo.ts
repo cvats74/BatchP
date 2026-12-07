@@ -1,5 +1,6 @@
 import { mapRpcError, RepoError } from '../lib/errors'
-import { processImageFile } from '../lib/image'
+import { processCoverFile, processImageFile } from '../lib/image'
+import { computeChargeBalance, roundMoney } from '../lib/money'
 import {
   DEFAULT_SITE_CONFIG,
   normalizeAppearance,
@@ -7,7 +8,12 @@ import {
   normalizeTexts,
 } from '../lib/siteConfig'
 import { requireSupabase } from '../lib/supabase'
-import type { TripRepo, UploadPhotoInput } from './repo'
+import type {
+  SubmitPaymentInput,
+  TripRepo,
+  UpdatePaymentInput,
+  UploadPhotoInput,
+} from './repo'
 import {
   OFFICIAL_IMAGES,
   SCHEDULE_ITEMS,
@@ -17,9 +23,14 @@ import {
 import type {
   AccentToken,
   Charge,
+  ChargeBalance,
   ChargeStatus,
   Guest,
+  GuestRole,
   OfficialImage,
+  Payment,
+  PaymentMethod,
+  PaymentStatus,
   Photo,
   Poll,
   RsvpStatus,
@@ -35,9 +46,10 @@ interface CrewPublicRow {
   nickname: string
   tagline: string
   initials: string
-  role: 'groom' | 'organiser' | 'crew'
+  role: GuestRole
   accent: AccentToken
   rsvp_status: RsvpStatus
+  photo_path?: string | null
 }
 
 interface ScheduleItemRow {
@@ -64,6 +76,27 @@ interface ChargeRow {
   due_date: string | null
   status: ChargeStatus
   admin_note: string
+}
+
+interface ChargeBalanceRow extends ChargeRow {
+  confirmed_amount: number | string | null
+  pending_amount: number | string | null
+}
+
+interface PaymentRow {
+  id: string
+  guest_id: string
+  charge_id: string | null
+  amount: number | string
+  method: PaymentMethod
+  reference: string | null
+  note: string | null
+  paid_on: string
+  status: PaymentStatus
+  admin_note: string | null
+  created_at: string
+  updated_at: string
+  confirmed_at: string | null
 }
 
 interface PollRow {
@@ -108,6 +141,7 @@ const ROLE_ORDER: Record<Guest['role'], number> = {
   groom: 0,
   organiser: 1,
   crew: 2,
+  guest: 3,
 }
 
 function mapGuestRow(row: CrewPublicRow): Guest {
@@ -120,6 +154,7 @@ function mapGuestRow(row: CrewPublicRow): Guest {
     role: row.role,
     rsvp: row.rsvp_status,
     accent: row.accent,
+    photoPath: row.photo_path ?? null,
   }
 }
 
@@ -144,11 +179,37 @@ function mapChargeRow(row: ChargeRow): Charge {
     id: row.id,
     guestId: row.guest_id,
     title: row.title,
-    amount: Number(row.amount ?? 0),
+    amount: roundMoney(Number(row.amount ?? 0)),
     currency: row.currency || 'INR',
     dueDate: row.due_date ?? null,
     status: row.status,
     adminNote: row.admin_note || undefined,
+  }
+}
+
+function mapChargeBalanceRow(row: ChargeBalanceRow): ChargeBalance {
+  return computeChargeBalance(
+    mapChargeRow(row),
+    Number(row.confirmed_amount ?? 0),
+    Number(row.pending_amount ?? 0),
+  )
+}
+
+function mapPaymentRow(row: PaymentRow): Payment {
+  return {
+    id: row.id,
+    guestId: row.guest_id,
+    chargeId: row.charge_id ?? null,
+    amount: roundMoney(Number(row.amount ?? 0)),
+    method: row.method,
+    reference: row.reference ?? '',
+    note: row.note ?? '',
+    paidOn: row.paid_on,
+    status: row.status,
+    adminNote: row.admin_note ?? '',
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    confirmedAt: row.confirmed_at ?? null,
   }
 }
 
@@ -245,7 +306,9 @@ class SupabaseTripRepo implements TripRepo {
     const client = requireSupabase()
     const { data, error } = await client
       .from('crew_public')
-      .select('id, name, nickname, tagline, initials, role, accent, rsvp_status')
+      .select(
+        'id, name, nickname, tagline, initials, role, accent, rsvp_status, photo_path',
+      )
       .order('name', { ascending: true })
 
     if (error) {
@@ -350,6 +413,7 @@ class SupabaseTripRepo implements TripRepo {
         base.hostPhone = pickPrivateValue(privVal.host_phone)
         base.organiserPhone = pickPrivateValue(privVal.organiser_phone)
         base.upiId = pickPrivateValue(privVal.upi_id)
+        base.upiName = pickPrivateValue(privVal.upi_name)
       }
     }
 
@@ -423,6 +487,131 @@ class SupabaseTripRepo implements TripRepo {
     }
 
     return ((data ?? []) as ChargeRow[]).map(mapChargeRow)
+  }
+
+  async getChargeBalances(guestId: string): Promise<ChargeBalance[]> {
+    const client = requireSupabase()
+    const { data, error } = await client
+      .from('charge_balances')
+      .select(
+        'id, guest_id, title, amount, currency, due_date, status, admin_note, confirmed_amount, pending_amount',
+      )
+      .eq('guest_id', guestId)
+      .order('due_date', { ascending: true })
+
+    if (error) {
+      throw mapRpcError(error, 'Unable to load your charges.')
+    }
+
+    return ((data ?? []) as ChargeBalanceRow[]).map(mapChargeBalanceRow)
+  }
+
+  async listPayments(guestId: string): Promise<Payment[]> {
+    const client = requireSupabase()
+    const { data, error } = await client
+      .from('payments')
+      .select(
+        'id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, created_at, updated_at, confirmed_at',
+      )
+      .eq('guest_id', guestId)
+      .order('paid_on', { ascending: false })
+      .order('created_at', { ascending: false })
+
+    if (error) {
+      throw mapRpcError(error, 'Unable to load payment history.')
+    }
+
+    return ((data ?? []) as PaymentRow[]).map(mapPaymentRow)
+  }
+
+  async submitPayment(input: SubmitPaymentInput): Promise<Payment> {
+    const client = requireSupabase()
+    const { data, error } = await client.rpc('submit_payment', {
+      p_charge_id: input.chargeId,
+      p_amount: roundMoney(input.amount),
+      p_method: input.method,
+      p_reference: (input.reference ?? '').trim().slice(0, 40),
+      p_note: (input.note ?? '').trim(),
+      p_paid_on: input.paidOn,
+    })
+
+    if (error) {
+      throw mapRpcError(error, 'Unable to record payment.')
+    }
+
+    if (data && typeof data === 'object' && 'id' in data) {
+      return mapPaymentRow(data as PaymentRow)
+    }
+
+    if (typeof data === 'string') {
+      const { data: row, error: fetchErr } = await client
+        .from('payments')
+        .select(
+          'id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, created_at, updated_at, confirmed_at',
+        )
+        .eq('id', data)
+        .single()
+      if (!fetchErr && row) {
+        return mapPaymentRow(row as PaymentRow)
+      }
+    }
+
+    const { data: latest, error: latestErr } = await client
+      .from('payments')
+      .select(
+        'id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, created_at, updated_at, confirmed_at',
+      )
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .single()
+
+    if (latestErr || !latest) {
+      throw mapRpcError(latestErr, 'Payment recorded but unable to reload it.')
+    }
+    return mapPaymentRow(latest as PaymentRow)
+  }
+
+  async updateMyPayment(input: UpdatePaymentInput): Promise<Payment> {
+    const client = requireSupabase()
+    const { data, error } = await client.rpc('update_my_payment', {
+      p_payment_id: input.paymentId,
+      p_amount: roundMoney(input.amount),
+      p_method: input.method,
+      p_reference: (input.reference ?? '').trim().slice(0, 40),
+      p_note: (input.note ?? '').trim(),
+      p_paid_on: input.paidOn,
+    })
+
+    if (error) {
+      throw mapRpcError(error, 'Unable to update payment.')
+    }
+
+    if (data && typeof data === 'object' && 'id' in data) {
+      return mapPaymentRow(data as PaymentRow)
+    }
+
+    const { data: row, error: fetchErr } = await client
+      .from('payments')
+      .select(
+        'id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, created_at, updated_at, confirmed_at',
+      )
+      .eq('id', input.paymentId)
+      .single()
+
+    if (fetchErr || !row) {
+      throw mapRpcError(fetchErr, 'Unable to reload updated payment.')
+    }
+    return mapPaymentRow(row as PaymentRow)
+  }
+
+  async deleteMyPayment(paymentId: string): Promise<void> {
+    const client = requireSupabase()
+    const { error } = await client.rpc('delete_my_payment', {
+      p_payment_id: paymentId,
+    })
+    if (error) {
+      throw mapRpcError(error, 'Unable to delete payment.')
+    }
   }
 
   async markChargePaid(chargeId: string): Promise<Charge[]> {
@@ -620,6 +809,56 @@ class SupabaseTripRepo implements TripRepo {
     if (paths.length > 0) {
       await client.storage.from('moments').remove(paths)
     }
+  }
+
+  async setMyPhoto(
+    guestId: string,
+    file: File,
+    previousPath?: string | null,
+  ): Promise<string> {
+    const client = requireSupabase()
+    const processed = await processCoverFile(file, {
+      maxEdge: 512,
+      square: true,
+    })
+    const ext = processed.mimeType === 'image/webp' ? 'webp' : 'jpg'
+    const unique =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    const path = `crew/${guestId}-${unique}.${ext}`
+
+    const { error: uploadErr } = await client.storage
+      .from('covers')
+      .upload(path, processed.blob, {
+        contentType: processed.mimeType,
+        cacheControl: '31536000',
+        upsert: false,
+      })
+
+    if (uploadErr) {
+      throw mapRpcError(uploadErr, 'Unable to upload profile photo.')
+    }
+
+    const { error: rpcErr } = await client.rpc('set_my_photo', {
+      p_path: path,
+    })
+
+    if (rpcErr) {
+      await client.storage.from('covers').remove([path])
+      throw mapRpcError(rpcErr, 'Unable to save profile photo.')
+    }
+
+    const prev = previousPath?.trim()
+    if (prev && prev !== path && prev.startsWith('crew/')) {
+      try {
+        await client.storage.from('covers').remove([prev])
+      } catch {
+        // Non-fatal if old file was already missing
+      }
+    }
+
+    return path
   }
 }
 

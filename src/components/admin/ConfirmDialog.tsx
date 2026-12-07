@@ -1,4 +1,8 @@
 import { AlertTriangle, X } from 'lucide-react'
+import {
+  ADMIN_DANGER_BTN_CLASS,
+  ADMIN_SECONDARY_BTN_CLASS,
+} from './AdminPrimitives'
 
 export interface ConfirmDialogProps {
   open: boolean
@@ -26,7 +30,7 @@ export function ConfirmDialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby="admin-confirm-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[90] flex items-center justify-center p-4"
     >
       <button
         type="button"
@@ -36,15 +40,15 @@ export function ConfirmDialog({
         className="fixed inset-0 bg-black/75"
       />
 
-      <div className="glass-card relative z-10 w-full max-w-sm !bg-bg/98 p-5">
+      <div className="relative z-10 w-full max-w-sm rounded-2xl border border-white/15 bg-[#11162B] p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-coral/40 bg-coral/15 text-coral">
-              <AlertTriangle size={16} />
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-coral/35 bg-coral/15 text-coral">
+              <AlertTriangle size={17} />
             </span>
             <h3
               id="admin-confirm-title"
-              className="font-display text-lg font-semibold text-ivory"
+              className="text-lg font-semibold text-ivory"
             >
               {title}
             </h3>
@@ -55,9 +59,9 @@ export function ConfirmDialog({
             onClick={onCancel}
             disabled={busy}
             aria-label="Cancel"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-gold/25 bg-white/5 text-muted hover:text-ivory"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/[0.04] text-muted hover:text-ivory"
           >
-            <X size={15} />
+            <X size={16} />
           </button>
         </div>
 
@@ -68,7 +72,7 @@ export function ConfirmDialog({
             type="button"
             onClick={onCancel}
             disabled={busy}
-            className="min-h-[44px] rounded-xl border border-gold/30 bg-white/5 px-4 text-xs font-medium text-ivory hover:bg-white/10 disabled:opacity-50"
+            className={ADMIN_SECONDARY_BTN_CLASS}
           >
             Cancel
           </button>
@@ -76,7 +80,7 @@ export function ConfirmDialog({
             type="button"
             onClick={onConfirm}
             disabled={busy}
-            className="min-h-[44px] rounded-xl border border-coral/60 bg-coral/20 px-4 text-xs font-semibold text-coral hover:bg-coral/30 disabled:opacity-50"
+            className={ADMIN_DANGER_BTN_CLASS}
           >
             {busy ? 'Working...' : confirmLabel}
           </button>
