@@ -1,7 +1,12 @@
 import { mapRpcError, RepoError } from '../lib/errors'
 import { processCoverFile, processImageFile } from '../lib/image'
-import { computeChargeBalance, roundMoney } from '../lib/money'
-import { previewSplit } from '../lib/payments'
+import {
+  computeChargeBalance,
+  formatMoney,
+  roundMoney,
+  sumMoney,
+} from '../lib/money'
+import { computeChargeBreakdown, previewSplit } from '../lib/payments'
 import { DEFAULT_SITE_CONFIG } from '../lib/siteConfig'
 import {
   INITIAL_CREW,
@@ -40,6 +45,7 @@ import type {
   Guest,
   OfficialImage,
   Payment,
+  PaymentAdjustKind,
   Photo,
   Poll,
   RsvpStatus,
@@ -197,13 +203,88 @@ class MockTripRepo implements TripRepo {
     this.payments = (savedPayments ?? buildInitialPayments()).map((p) => ({
       ...p,
       batchId: p.batchId || p.id,
+      claimedAmount:
+        p.claimedAmount !== null && p.claimedAmount !== undefined
+          ? roundMoney(Number(p.claimedAmount))
+          : null,
+      adjustKind:
+        p.adjustKind === 'corrected' || p.adjustKind === 'returned'
+          ? p.adjustKind
+          : null,
     }))
+    for (const g of this.guests) {
+      this.applyCredit(g.id)
+    }
 
     const savedVotes = loadJsonMap<MockPollSeed['votes']>(STORAGE_VOTES_KEY)
     this.polls = INITIAL_POLL_SEEDS.map((p) => ({
       ...p,
       votes: savedVotes[p.id] ?? p.votes,
     }))
+  }
+
+  private applyCredit(guestId: string): void {
+    const creditRows = this.payments
+      .filter(
+        (p) =>
+          p.guestId === guestId &&
+          p.chargeId === null &&
+          (p.status === 'confirmed' || p.status === 'submitted'),
+      )
+      .sort((a, b) => {
+        const c = a.createdAt.localeCompare(b.createdAt)
+        return c !== 0 ? c : a.id.localeCompare(b.id)
+      })
+
+    if (creditRows.length === 0) return
+
+    let changed = false
+    for (const cr of creditRows) {
+      let left = roundMoney(cr.amount)
+      if (left <= 0) continue
+
+      const guestCharges = this.charges.filter((c) => c.guestId === guestId)
+      const guestPayments = this.payments.filter((p) => p.guestId === guestId)
+      const openCharges = computeChargeBreakdown(guestCharges, guestPayments)
+        .filter((c) => c.left > 0)
+        .sort((a, b) => {
+          const dueA = a.dueDate ?? '9999-12-31'
+          const dueB = b.dueDate ?? '9999-12-31'
+          const d = dueA.localeCompare(dueB)
+          return d !== 0 ? d : a.id.localeCompare(b.id)
+        })
+
+      for (const ch of openCharges) {
+        if (left <= 0) break
+        const take = roundMoney(Math.min(left, ch.left))
+        if (take <= 0) continue
+
+        if (take >= left) {
+          this.payments = this.payments.map((p) =>
+            p.id === cr.id ? { ...p, chargeId: ch.id } : p,
+          )
+        } else {
+          const splitRow: Payment = {
+            ...cr,
+            id: `pay-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            chargeId: ch.id,
+            amount: take,
+          }
+          this.payments = [
+            splitRow,
+            ...this.payments.map((p) =>
+              p.id === cr.id ? { ...p, amount: roundMoney(p.amount - take) } : p,
+            ),
+          ]
+        }
+        left = roundMoney(left - take)
+        changed = true
+      }
+    }
+
+    if (changed) {
+      saveJsonArray(STORAGE_PAYMENTS_KEY, this.payments)
+    }
   }
 
   private toPhotoDto(record: StoredPhotoRecord): Photo {
@@ -364,11 +445,14 @@ class MockTripRepo implements TripRepo {
       paidOn: input.paidOn,
       status: 'submitted',
       adminNote: '',
+      claimedAmount: null,
+      adjustKind: null,
       createdAt: now,
       updatedAt: now,
       confirmedAt: null,
     }
     this.payments = [created, ...this.payments]
+    this.applyCredit(this.activeGuestId)
     saveJsonArray(STORAGE_PAYMENTS_KEY, this.payments)
     return { ...created }
   }
@@ -424,6 +508,8 @@ class MockTripRepo implements TripRepo {
       paidOn: input.paidOn,
       status: 'submitted',
       adminNote: '',
+      claimedAmount: null,
+      adjustKind: null,
       createdAt: now,
       updatedAt: now,
       confirmedAt: null,
@@ -497,14 +583,19 @@ class MockTripRepo implements TripRepo {
       paidOn: input.paidOn,
       status: 'submitted',
       adminNote: '',
+      claimedAmount: null,
+      adjustKind: null,
       createdAt,
       updatedAt: now,
       confirmedAt: null,
     }))
 
     this.payments = [...updatedRows, ...remainingPayments]
+    this.applyCredit(this.activeGuestId)
     saveJsonArray(STORAGE_PAYMENTS_KEY, this.payments)
-    return updatedRows.map((p) => ({ ...p }))
+    return this.payments
+      .filter((p) => (p.batchId || p.id) === input.batchId)
+      .map((p) => ({ ...p }))
   }
 
   async deleteMyPaymentBatch(batchId: string): Promise<void> {
@@ -527,7 +618,95 @@ class MockTripRepo implements TripRepo {
           p.guestId === this.activeGuestId && (p.batchId || p.id) === batchId
         ),
     )
+    this.applyCredit(this.activeGuestId)
     saveJsonArray(STORAGE_PAYMENTS_KEY, this.payments)
+  }
+
+  async adjustBatch(
+    batchId: string,
+    newTotal: number,
+    kind: PaymentAdjustKind,
+    note = '',
+  ): Promise<Payment[]> {
+    const cleanNew = roundMoney(newTotal)
+    if (!Number.isFinite(cleanNew) || cleanNew <= 0 || cleanNew > 1000000) {
+      throw mapRpcError('bad_amount')
+    }
+    if (kind !== 'corrected' && kind !== 'returned') {
+      throw mapRpcError('bad_kind')
+    }
+    const waitingRows = this.payments.filter(
+      (p) => (p.batchId || p.id) === batchId && p.status === 'submitted',
+    )
+    if (waitingRows.length === 0) {
+      throw mapRpcError('payment_not_editable')
+    }
+
+    const first = waitingRows[0]
+    const guestId = first.guestId
+    const oldTotal = sumMoney(waitingRows.map((r) => r.amount))
+    const now = new Date().toISOString()
+
+    if (cleanNew === oldTotal) {
+      this.payments = this.payments.map((p) =>
+        (p.batchId || p.id) === batchId && p.status === 'submitted'
+          ? { ...p, status: 'confirmed', confirmedAt: now, updatedAt: now }
+          : p,
+      )
+      saveJsonArray(STORAGE_PAYMENTS_KEY, this.payments)
+      return this.payments
+        .filter((p) => (p.batchId || p.id) === batchId)
+        .map((p) => ({ ...p }))
+    }
+
+    const baseNote =
+      kind === 'returned' && cleanNew < oldTotal
+        ? `${formatMoney(roundMoney(oldTotal - cleanNew))} of ${formatMoney(oldTotal)} was returned to you`
+        : `Corrected from ${formatMoney(oldTotal)} to ${formatMoney(cleanNew)}`
+    const trimmedNote = note.trim().slice(0, 100)
+    const adminNote = trimmedNote ? `${baseNote} - ${trimmedNote}` : baseNote
+
+    const remainingPayments = this.payments.filter(
+      (p) => !((p.batchId || p.id) === batchId && p.status === 'submitted'),
+    )
+    const guestCharges = this.charges.filter((c) => c.guestId === guestId)
+    const guestOtherPayments = remainingPayments.filter(
+      (p) => p.guestId === guestId,
+    )
+    const firstChargeId =
+      waitingRows.find((r) => r.chargeId !== null)?.chargeId ?? null
+    const items = previewSplit(
+      guestCharges,
+      guestOtherPayments,
+      cleanNew,
+      firstChargeId,
+    )
+
+    const adjustedRows: Payment[] = items.map((item, idx) => ({
+      id: `pay-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+      batchId,
+      guestId,
+      chargeId: item.chargeId,
+      amount: roundMoney(item.amount),
+      method: first.method,
+      reference: first.reference,
+      note: first.note,
+      paidOn: first.paidOn,
+      status: 'confirmed',
+      adminNote,
+      claimedAmount: oldTotal,
+      adjustKind: kind,
+      createdAt: first.createdAt,
+      updatedAt: now,
+      confirmedAt: now,
+    }))
+
+    this.payments = [...adjustedRows, ...remainingPayments]
+    this.applyCredit(guestId)
+    saveJsonArray(STORAGE_PAYMENTS_KEY, this.payments)
+    return this.payments
+      .filter((p) => (p.batchId || p.id) === batchId)
+      .map((p) => ({ ...p }))
   }
 
   async updateMyPayment(input: UpdatePaymentInput): Promise<Payment> {
@@ -554,6 +733,7 @@ class MockTripRepo implements TripRepo {
       updatedAt: new Date().toISOString(),
     }
     this.payments = this.payments.map((p, i) => (i === idx ? updated : p))
+    this.applyCredit(this.activeGuestId)
     saveJsonArray(STORAGE_PAYMENTS_KEY, this.payments)
     return { ...updated }
   }
@@ -569,6 +749,7 @@ class MockTripRepo implements TripRepo {
       throw mapRpcError('payment_not_editable')
     }
     this.payments = this.payments.filter((p) => p.id !== paymentId)
+    this.applyCredit(this.activeGuestId)
     saveJsonArray(STORAGE_PAYMENTS_KEY, this.payments)
   }
 

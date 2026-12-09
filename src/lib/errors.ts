@@ -6,6 +6,7 @@ export type AppErrorCode =
   | 'bad_amount'
   | 'bad_method'
   | 'bad_date'
+  | 'bad_kind'
   | 'too_many_pending'
   | 'payment_not_editable'
   | 'charge_not_found'
@@ -131,6 +132,13 @@ export function mapRpcError(err: unknown, fallbackMessage?: string): RepoError {
 
   if (lower.includes('bad_date')) {
     return new RepoError('bad_date', 'Enter a valid payment date.')
+  }
+
+  if (lower.includes('bad_kind')) {
+    return new RepoError(
+      'bad_kind',
+      'Pick whether the amount was corrected or returned.',
+    )
   }
 
   if (lower.includes('too_many_pending')) {

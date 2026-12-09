@@ -31,6 +31,7 @@ import type {
   GuestRole,
   OfficialImage,
   Payment,
+  PaymentAdjustKind,
   PaymentMethod,
   PaymentStatus,
   Photo,
@@ -97,6 +98,8 @@ interface PaymentRow {
   paid_on: string
   status: PaymentStatus
   admin_note: string | null
+  claimed_amount?: number | string | null
+  adjust_kind?: PaymentAdjustKind | null
   created_at: string
   updated_at: string
   confirmed_at: string | null
@@ -211,6 +214,14 @@ function mapPaymentRow(row: PaymentRow): Payment {
     paidOn: row.paid_on,
     status: row.status,
     adminNote: row.admin_note ?? '',
+    claimedAmount:
+      row.claimed_amount !== null && row.claimed_amount !== undefined
+        ? roundMoney(Number(row.claimed_amount))
+        : null,
+    adjustKind:
+      row.adjust_kind === 'corrected' || row.adjust_kind === 'returned'
+        ? row.adjust_kind
+        : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     confirmedAt: row.confirmed_at ?? null,
@@ -515,7 +526,7 @@ class SupabaseTripRepo implements TripRepo {
     const { data, error } = await client
       .from('payments')
       .select(
-        'id, batch_id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, created_at, updated_at, confirmed_at',
+        'id, batch_id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, claimed_amount, adjust_kind, created_at, updated_at, confirmed_at',
       )
       .eq('guest_id', guestId)
       .order('paid_on', { ascending: false })
@@ -614,7 +625,7 @@ class SupabaseTripRepo implements TripRepo {
       const { data: row, error: fetchErr } = await client
         .from('payments')
         .select(
-          'id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, created_at, updated_at, confirmed_at',
+          'id, batch_id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, claimed_amount, adjust_kind, created_at, updated_at, confirmed_at',
         )
         .eq('id', data)
         .single()
@@ -626,7 +637,7 @@ class SupabaseTripRepo implements TripRepo {
     const { data: latest, error: latestErr } = await client
       .from('payments')
       .select(
-        'id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, created_at, updated_at, confirmed_at',
+        'id, batch_id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, claimed_amount, adjust_kind, created_at, updated_at, confirmed_at',
       )
       .order('created_at', { ascending: false })
       .limit(1)
@@ -660,7 +671,7 @@ class SupabaseTripRepo implements TripRepo {
     const { data: row, error: fetchErr } = await client
       .from('payments')
       .select(
-        'id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, created_at, updated_at, confirmed_at',
+        'id, batch_id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, claimed_amount, adjust_kind, created_at, updated_at, confirmed_at',
       )
       .eq('id', input.paymentId)
       .single()

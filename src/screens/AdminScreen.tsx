@@ -47,6 +47,7 @@ import {
   type AdminTripDetailsPayload,
 } from '../data/adminRepo'
 import { mapRpcError } from '../lib/errors'
+import { summarizeByGuests } from '../lib/payments'
 import { DEFAULT_SITE_CONFIG } from '../lib/siteConfig'
 import { hasSupabaseEnv } from '../lib/supabase'
 
@@ -317,14 +318,11 @@ export default function AdminScreen() {
 
   const sections = useMemo<SectionMeta[]>(() => {
     const inCount = guests.filter((g) => g.rsvp === 'in').length
-    const expected = charges.reduce((sum, c) => sum + c.amount, 0)
-    const confirmed = payments
-      .filter((p) => p.status === 'confirmed')
-      .reduce((sum, p) => sum + p.amount, 0)
-    const awaiting = payments
-      .filter((p) => p.status === 'submitted')
-      .reduce((sum, p) => sum + p.amount, 0)
-    const outstanding = Math.max(0, Math.round((expected - confirmed - awaiting) * 100) / 100)
+    const { outstanding } = summarizeByGuests(
+      guests.map((g) => g.id),
+      charges,
+      payments,
+    )
     const visibleTiles = siteConfig.layout.homeTiles.filter(
       (t) => t.visible,
     ).length

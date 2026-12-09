@@ -1,4 +1,10 @@
-import type { Charge, Payment, PaymentMethod, PaymentStatus } from '../data/types'
+import type {
+  Charge,
+  Payment,
+  PaymentAdjustKind,
+  PaymentMethod,
+  PaymentStatus,
+} from '../data/types'
 import { formatMoney, isChargeOverdue, roundMoney, sumMoney } from './money'
 
 export interface PaymentSummary {
@@ -27,6 +33,8 @@ export interface PaymentBatch {
   reference: string
   note: string
   adminNote: string
+  claimedAmount: number | null
+  adjustKind: PaymentAdjustKind | null
   paidOn: string
   createdAt: string
   firstChargeId: string | null
@@ -64,6 +72,78 @@ export function summarize(
   const extra = Math.max(0, roundMoney(paidOrPending - total))
 
   return { total, confirmed, pending, stillToPay, extra }
+}
+
+export interface GuestsTotalsSummary {
+  expected: number
+  confirmed: number
+  awaiting: number
+  outstanding: number
+  overpaidCredit: number
+  byGuest: Map<string, PaymentSummary>
+}
+
+export function summarizeByGuests(
+  guestIds: ReadonlyArray<string>,
+  charges: ReadonlyArray<Pick<Charge, 'guestId' | 'amount'>>,
+  payments: ReadonlyArray<Pick<Payment, 'guestId' | 'amount' | 'status'>>,
+): GuestsTotalsSummary {
+  const allGuestIds = new Set(guestIds)
+  const chargesByGuest = new Map<
+    string,
+    Array<Pick<Charge, 'guestId' | 'amount'>>
+  >()
+  for (const c of charges) {
+    allGuestIds.add(c.guestId)
+    const list = chargesByGuest.get(c.guestId)
+    if (list) list.push(c)
+    else chargesByGuest.set(c.guestId, [c])
+  }
+
+  const paymentsByGuest = new Map<
+    string,
+    Array<Pick<Payment, 'guestId' | 'amount' | 'status'>>
+  >()
+  for (const p of payments) {
+    allGuestIds.add(p.guestId)
+    const list = paymentsByGuest.get(p.guestId)
+    if (list) list.push(p)
+    else paymentsByGuest.set(p.guestId, [p])
+  }
+
+  const byGuest = new Map<string, PaymentSummary>()
+  for (const guestId of allGuestIds) {
+    byGuest.set(
+      guestId,
+      summarize(
+        chargesByGuest.get(guestId) ?? [],
+        paymentsByGuest.get(guestId) ?? [],
+      ),
+    )
+  }
+
+  const expected = sumMoney(charges.map((c) => roundMoney(c.amount)))
+  const confirmed = sumMoney(
+    payments.filter((p) => p.status === 'confirmed').map((p) => p.amount),
+  )
+  const awaiting = sumMoney(
+    payments.filter((p) => p.status === 'submitted').map((p) => p.amount),
+  )
+  const outstanding = sumMoney(
+    Array.from(byGuest.values()).map((s) => s.stillToPay),
+  )
+  const overpaidCredit = sumMoney(
+    Array.from(byGuest.values()).map((s) => s.extra),
+  )
+
+  return {
+    expected,
+    confirmed,
+    awaiting,
+    outstanding,
+    overpaidCredit,
+    byGuest,
+  }
 }
 
 export function computeChargeBreakdown(
@@ -195,6 +275,13 @@ export function groupBatches(
       }
     }
 
+    const claimedRow = rows.find(
+      (r) => r.claimedAmount !== null && r.claimedAmount !== undefined,
+    )
+    const adjustRow = rows.find(
+      (r) => r.adjustKind !== null && r.adjustKind !== undefined,
+    )
+
     batches.push({
       batchId,
       guestId: first.guestId,
@@ -205,6 +292,10 @@ export function groupBatches(
       reference: rows.find((r) => r.reference)?.reference ?? '',
       note: rows.find((r) => r.note)?.note ?? '',
       adminNote: rows.find((r) => r.adminNote)?.adminNote ?? '',
+      claimedAmount: claimedRow
+        ? roundMoney(claimedRow.claimedAmount as number)
+        : null,
+      adjustKind: adjustRow?.adjustKind ?? null,
       paidOn: first.paidOn,
       createdAt: first.createdAt,
       firstChargeId: rows.find((r) => r.chargeId !== null)?.chargeId ?? null,

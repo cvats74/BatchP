@@ -3,6 +3,7 @@ import {
   Copy,
   Download,
   IndianRupee,
+  Info,
   Link2,
   MessageCircle,
   Plus,
@@ -23,7 +24,11 @@ import {
   type CreateChargeInput,
   type UpdateChargeInput,
 } from '../../data/adminRepo'
-import type { PaymentMethod } from '../../data/types'
+import type {
+  Charge,
+  PaymentAdjustKind,
+  PaymentMethod,
+} from '../../data/types'
 import { mapRpcError } from '../../lib/errors'
 import {
   getTodayIstIsoDate,
@@ -31,9 +36,12 @@ import {
   sumMoney,
 } from '../../lib/money'
 import {
+  computeChargeBreakdown,
   formatSplitText,
   groupBatches,
   previewSplit,
+  summarize,
+  summarizeByGuests,
   type PaymentBatch,
 } from '../../lib/payments'
 import {
@@ -289,12 +297,13 @@ export function AdminPaymentsTab({
 
   // Queue multi-select + adjust/reject inline state (keyed by batchId)
   const [selectedQueueIds, setSelectedQueueIds] = useState<string[]>([])
+  const [calcInfoOpen, setCalcInfoOpen] = useState(false)
   const [adjustingBatchId, setAdjustingBatchId] = useState<string | null>(
     null,
   )
-  const [adjustRowAmounts, setAdjustRowAmounts] = useState<
-    Record<string, string>
-  >({})
+  const [adjustReceivedInput, setAdjustReceivedInput] = useState('')
+  const [adjustKind, setAdjustKind] = useState<PaymentAdjustKind>('corrected')
+  const [adjustNoteInput, setAdjustNoteInput] = useState('')
   const [rejectingBatchId, setRejectingBatchId] = useState<string | null>(
     null,
   )
@@ -393,90 +402,76 @@ export function AdminPaymentsTab({
       }
     >()
 
+    const chargesByGuest = new Map<string, AdminCharge[]>()
+    for (const c of charges) {
+      const list = chargesByGuest.get(c.guestId)
+      if (list) list.push(c)
+      else chargesByGuest.set(c.guestId, [c])
+    }
+
+    const paymentsByGuest = new Map<string, AdminPayment[]>()
+    for (const p of payments) {
+      const list = paymentsByGuest.get(p.guestId)
+      if (list) list.push(p)
+      else paymentsByGuest.set(p.guestId, [p])
+    }
+
     for (const g of guests) {
+      const guestCharges = chargesByGuest.get(g.id) ?? []
+      const guestPayments = paymentsByGuest.get(g.id) ?? []
+      const byTitle = new Map<string, AdminCharge[]>()
+      for (const c of guestCharges) {
+        const list = byTitle.get(c.title)
+        if (list) list.push(c)
+        else byTitle.set(c.title, [c])
+      }
+
+      const guestSummary = summarize(guestCharges, guestPayments)
+      const breakdown = computeChargeBreakdown(guestCharges, guestPayments)
+      let nearestDue: string | null = null
+      for (const item of breakdown) {
+        if (
+          item.left > 0 &&
+          item.dueDate &&
+          (!nearestDue || item.dueDate < nearestDue)
+        ) {
+          nearestDue = item.dueDate
+        }
+      }
+
       map.set(g.id, {
-        byTitle: new Map(),
-        allCharges: [],
-        guestPayments: [],
-        onAccountPayments: [],
-        assigned: 0,
-        confirmed: 0,
-        awaiting: 0,
-        remaining: 0,
-        credit: 0,
-        nearestDue: null,
+        byTitle,
+        allCharges: guestCharges,
+        guestPayments,
+        onAccountPayments: guestPayments.filter(
+          (p) => p.chargeId === null && p.status !== 'rejected',
+        ),
+        assigned: guestSummary.total,
+        confirmed: guestSummary.confirmed,
+        awaiting: guestSummary.pending,
+        remaining: guestSummary.stillToPay,
+        credit: guestSummary.extra,
+        nearestDue,
       })
     }
 
-    for (const c of charges) {
-      const entry = map.get(c.guestId)
-      if (!entry) continue
-      entry.allCharges.push(c)
-      entry.assigned = roundMoney(entry.assigned + c.amount)
-      const bal = balanceByChargeId.get(c.id)
-      const chRemaining = bal ? bal.remaining : c.amount
-      if (
-        chRemaining > 0 &&
-        c.dueDate &&
-        (!entry.nearestDue || c.dueDate < entry.nearestDue)
-      ) {
-        entry.nearestDue = c.dueDate
-      }
-      const list = entry.byTitle.get(c.title)
-      if (list) list.push(c)
-      else entry.byTitle.set(c.title, [c])
-    }
-
-    for (const p of payments) {
-      const entry = map.get(p.guestId)
-      if (!entry) continue
-      entry.guestPayments.push(p)
-      if (p.chargeId === null && p.status !== 'rejected') {
-        entry.onAccountPayments.push(p)
-      }
-      if (p.status === 'confirmed') {
-        entry.confirmed = roundMoney(entry.confirmed + p.amount)
-      } else if (p.status === 'submitted') {
-        entry.awaiting = roundMoney(entry.awaiting + p.amount)
-      }
-    }
-
-    for (const entry of map.values()) {
-      const totalSettledOrPending = roundMoney(entry.confirmed + entry.awaiting)
-      entry.remaining = Math.max(
-        0,
-        roundMoney(entry.assigned - totalSettledOrPending),
-      )
-      entry.credit = Math.max(
-        0,
-        roundMoney(totalSettledOrPending - entry.assigned),
-      )
-    }
-
     return map
-  }, [guests, charges, payments, balanceByChargeId])
+  }, [guests, charges, payments])
 
   const summary = useMemo(() => {
-    const expected = sumMoney(charges.map((c) => c.amount))
-    const confirmed = sumMoney(
-      payments.filter((p) => p.status === 'confirmed').map((p) => p.amount),
+    const totals = summarizeByGuests(
+      guests.map((g) => g.id),
+      charges,
+      payments,
     )
-    const awaiting = sumMoney(
-      payments.filter((p) => p.status === 'submitted').map((p) => p.amount),
-    )
-    const outstanding = Math.max(0, roundMoney(expected - confirmed - awaiting))
-    const overpaidCredit = sumMoney(
-      Array.from(guestLedgerStats.values()).map((s) => s.credit),
-    )
-
     return {
-      expected,
-      confirmed,
-      awaiting,
-      outstanding,
-      overpaidCredit,
+      expected: totals.expected,
+      confirmed: totals.confirmed,
+      awaiting: totals.awaiting,
+      outstanding: totals.outstanding,
+      overpaidCredit: totals.overpaidCredit,
     }
-  }, [charges, payments, guestLedgerStats])
+  }, [guests, charges, payments])
 
   const chargeColumns = useMemo(() => {
     const map = new Map<
@@ -639,35 +634,28 @@ export function AdminPaymentsTab({
     b: PaymentBatch & { guestName: string },
   ) => {
     if (busyPaymentId) return
-    const updates = b.rows.map((r) => {
-      const nextAmt = roundMoney(Number(adjustRowAmounts[r.id] ?? r.amount))
-      return {
-        id: r.id,
-        amount: nextAmt,
-        originalAmount: r.amount,
-        existingAdminNote: r.adminNote,
-      }
-    })
-    if (
-      updates.some(
-        (u) => !Number.isFinite(u.amount) || u.amount <= 0 || u.amount > 1000000,
-      )
-    ) {
+    const entered = roundMoney(b.amount)
+    const received = roundMoney(Number(adjustReceivedInput))
+    if (!Number.isFinite(received) || received <= 0 || received > 1000000) {
       showToast(
-        'Enter valid amounts between Rs 0.01 and Rs 10,00,000 for all rows.',
+        'Enter an amount between Rs 0.01 and Rs 10,00,000.',
         'error',
       )
       return
     }
+    const kind: PaymentAdjustKind =
+      received > entered ? 'corrected' : adjustKind
+
     setBusyPaymentId(b.batchId)
     try {
-      await adminRepo.adjustAndConfirmBatchAdmin(updates)
+      await adminRepo.adjustBatch(b.batchId, received, kind, adjustNoteInput)
       await onRefreshPayments()
       setAdjustingBatchId(null)
-      setAdjustRowAmounts({})
-      const totalNew = sumMoney(updates.map((u) => u.amount))
+      setAdjustReceivedInput('')
+      setAdjustKind('corrected')
+      setAdjustNoteInput('')
       showToast(
-        `Adjusted to ${formatInr(totalNew)} & confirmed for ${b.guestName}.`,
+        `Confirmed ${formatInr(received)} for ${b.guestName}.`,
         'success',
       )
     } catch (err) {
@@ -1375,6 +1363,17 @@ export function AdminPaymentsTab({
         </div>
       </div>
 
+      <div className="flex items-center justify-end">
+        <button
+          type="button"
+          onClick={() => setCalcInfoOpen(true)}
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-muted transition-colors hover:text-cyan"
+        >
+          <Info size={14} className="text-cyan" />
+          <span>How this is calculated</span>
+        </button>
+      </div>
+
       {/* Export / WhatsApp summary utilities */}
       <div className="flex flex-wrap items-center gap-2">
         <button
@@ -1543,11 +1542,9 @@ export function AdminPaymentsTab({
                             setAdjustingBatchId(null)
                           } else {
                             setAdjustingBatchId(b.batchId)
-                            const draftMap: Record<string, string> = {}
-                            for (const row of b.rows) {
-                              draftMap[row.id] = String(row.amount)
-                            }
-                            setAdjustRowAmounts(draftMap)
+                            setAdjustReceivedInput(String(roundMoney(b.amount)))
+                            setAdjustKind('corrected')
+                            setAdjustNoteInput('')
                           }
                         }}
                         className={ADMIN_SECONDARY_BTN_CLASS}
@@ -1576,63 +1573,208 @@ export function AdminPaymentsTab({
                     </div>
                   </div>
 
-                  {isAdjusting && (
-                    <div className="space-y-2.5 rounded-xl border border-gold/30 bg-[#11162B] p-3">
-                      <p className="text-xs font-medium text-muted">
-                        Edit per-row amounts (original values will be logged in
-                        notes)
-                      </p>
-                      <div className="space-y-2">
-                        {b.rows.map((row) => {
-                          const rowLabel = row.chargeId
-                            ? chargeTitlesById.get(row.chargeId) ?? 'Expense'
-                            : 'Extra'
-                          return (
-                            <label
-                              key={row.id}
-                              className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between"
-                            >
-                              <span className="text-xs font-medium text-ivory">
-                                {rowLabel} (was {formatInr(row.amount)})
-                              </span>
-                              <input
-                                type="number"
-                                min="0.01"
-                                max="1000000"
-                                step="any"
-                                value={adjustRowAmounts[row.id] ?? String(row.amount)}
-                                onChange={(e) =>
-                                  setAdjustRowAmounts((prev) => ({
-                                    ...prev,
-                                    [row.id]: e.target.value,
-                                  }))
-                                }
-                                className={`${ADMIN_INPUT_CLASS} tabular-lining sm:w-40`}
-                              />
-                            </label>
-                          )
-                        })}
+                  {isAdjusting && (() => {
+                    const entered = roundMoney(b.amount)
+                    const received = roundMoney(Number(adjustReceivedInput))
+                    const validReceived =
+                      Number.isFinite(received) &&
+                      received > 0 &&
+                      received <= 1000000
+                    const rawDiff = validReceived
+                      ? roundMoney(received - entered)
+                      : 0
+                    const absDiff = Math.abs(rawDiff)
+                    const isLess = validReceived && received < entered
+                    const isMore = validReceived && received > entered
+
+                    const guestCharges: Charge[] = (
+                      guestLedgerStats.get(b.guestId)?.allCharges ?? []
+                    ).map((c) => ({
+                      id: c.id,
+                      guestId: c.guestId,
+                      title: c.title,
+                      amount: c.amount,
+                      currency: c.currency,
+                      dueDate: c.dueDate,
+                      status: c.status,
+                      adminNote: c.adminNote || undefined,
+                    }))
+                    const otherGuestPayments = (
+                      guestLedgerStats.get(b.guestId)?.guestPayments ?? []
+                    ).filter((p) => (p.batchId || p.id) !== b.batchId)
+
+                    let effectText = ''
+                    if (validReceived) {
+                      const splitItems = previewSplit(
+                        guestCharges,
+                        otherGuestPayments,
+                        received,
+                        b.firstChargeId,
+                      )
+                      const simulatedBatch = splitItems.map((item, idx) => ({
+                        id: `sim-${idx}`,
+                        batchId: b.batchId,
+                        guestId: b.guestId,
+                        chargeId: item.chargeId,
+                        amount: item.amount,
+                        method: b.method,
+                        reference: b.reference,
+                        note: b.note,
+                        paidOn: b.paidOn,
+                        status: 'confirmed' as const,
+                        adminNote: '',
+                        claimedAmount: null,
+                        adjustKind: null,
+                        createdAt: b.createdAt,
+                        updatedAt: b.createdAt,
+                        confirmedAt: b.createdAt,
+                      }))
+                      const postBreakdown = computeChargeBreakdown(
+                        guestCharges,
+                        [...otherGuestPayments, ...simulatedBatch],
+                      )
+                      const stillOpen = postBreakdown.filter((c) => c.left > 0)
+                      const extraCredit =
+                        splitItems.find((item) => item.chargeId === null)
+                          ?.amount ?? 0
+
+                      if (stillOpen.length === 1) {
+                        effectText = `${b.guestName} will still owe ${formatInr(stillOpen[0].left)} for ${stillOpen[0].title}`
+                      } else if (stillOpen.length > 1) {
+                        const totalStill = sumMoney(
+                          stillOpen.map((c) => c.left),
+                        )
+                        const parts = stillOpen
+                          .map((c) => `${formatInr(c.left)} for ${c.title}`)
+                          .join(', ')
+                        effectText = `${b.guestName} will still owe ${formatInr(totalStill)} (${parts})`
+                      } else if (extraCredit > 0) {
+                        effectText = `${b.guestName} will be settled with ${formatInr(extraCredit)} extra credit`
+                      } else {
+                        effectText = `${b.guestName} will be all settled`
+                      }
+                    }
+
+                    return (
+                      <div className="space-y-3 rounded-xl border border-gold/30 bg-[#11162B] p-3.5">
+                        <p className="text-xs font-medium text-muted">
+                          Guest entered{' '}
+                          <strong className="tabular-lining text-ivory">
+                            {formatInr(entered)}
+                          </strong>
+                        </p>
+
+                        <label className="block space-y-1">
+                          <span className="text-xs font-medium text-muted">
+                            Amount received
+                          </span>
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            min="0.01"
+                            max="1000000"
+                            step="0.01"
+                            value={adjustReceivedInput}
+                            onChange={(e) =>
+                              setAdjustReceivedInput(e.target.value)
+                            }
+                            className={`${ADMIN_INPUT_CLASS} tabular-lining`}
+                          />
+                        </label>
+
+                        <p className="tabular-lining text-xs text-ivory/85">
+                          {validReceived
+                            ? `Difference ${formatInr(absDiff)}`
+                            : 'Enter a valid amount between Rs 0.01 and Rs 10,00,000.'}
+                        </p>
+
+                        {isLess && (
+                          <div className="space-y-2 rounded-xl border border-white/10 bg-[#0B1026] p-3">
+                            <p className="text-xs font-semibold text-gold">
+                              What about the {formatInr(absDiff)}?
+                            </p>
+                            <div className="grid grid-cols-1 gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setAdjustKind('corrected')}
+                                className={`min-h-[44px] rounded-xl border px-3 py-2 text-left text-xs font-medium transition-colors ${
+                                  adjustKind === 'corrected'
+                                    ? 'border-cyan/60 bg-cyan/15 text-ivory'
+                                    : 'border-white/15 bg-[#11162B] text-muted hover:text-ivory'
+                                }`}
+                              >
+                                Correct the amount (entered wrongly or less
+                                arrived)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setAdjustKind('returned')}
+                                className={`min-h-[44px] rounded-xl border px-3 py-2 text-left text-xs font-medium transition-colors ${
+                                  adjustKind === 'returned'
+                                    ? 'border-cyan/60 bg-cyan/15 text-ivory'
+                                    : 'border-white/15 bg-[#11162B] text-muted hover:text-ivory'
+                                }`}
+                              >
+                                I returned {formatInr(absDiff)} to them
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {isMore && (
+                          <p className="rounded-xl border border-cyan/30 bg-[#0B1026] px-3 py-2 text-xs text-cyan">
+                            Corrected from {formatInr(entered)} to{' '}
+                            {formatInr(received)}
+                          </p>
+                        )}
+
+                        {(isLess || isMore) && (
+                          <label className="block space-y-1">
+                            <span className="text-xs font-medium text-muted">
+                              Note (optional)
+                            </span>
+                            <input
+                              type="text"
+                              maxLength={100}
+                              value={adjustNoteInput}
+                              onChange={(e) =>
+                                setAdjustNoteInput(e.target.value)
+                              }
+                              placeholder="Short note for guest..."
+                              className={ADMIN_INPUT_CLASS}
+                            />
+                          </label>
+                        )}
+
+                        {effectText && (
+                          <p className="rounded-xl border border-white/10 bg-[#0B1026] px-3 py-2 text-xs font-medium text-ivory/90">
+                            {effectText}
+                          </p>
+                        )}
+
+                        <div className="flex flex-wrap justify-end gap-2">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => setAdjustingBatchId(null)}
+                            className={ADMIN_SECONDARY_BTN_CLASS}
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy || !validReceived}
+                            onClick={() => void handleAdjustBatchConfirm(b)}
+                            className={ADMIN_PRIMARY_BTN_CLASS}
+                          >
+                            {busy
+                              ? 'Confirming...'
+                              : `Confirm ${validReceived ? formatInr(received) : ''}`.trim()}
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => setAdjustingBatchId(null)}
-                          className={ADMIN_SECONDARY_BTN_CLASS}
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void handleAdjustBatchConfirm(b)}
-                          className={ADMIN_PRIMARY_BTN_CLASS}
-                        >
-                          Save & confirm
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                    )
+                  })()}
 
                   {isRejecting && (
                     <div className="flex flex-col gap-2 rounded-xl border border-coral/35 bg-[#11162B] p-3 sm:flex-row sm:items-end">
@@ -2537,6 +2679,65 @@ export function AdminPaymentsTab({
             </button>
           </div>
         </form>
+      </AdminBottomSheet>
+
+      {/* How totals are calculated sheet */}
+      <AdminBottomSheet
+        open={calcInfoOpen}
+        title="How this is calculated"
+        subtitle="Payment Totals"
+        onClose={() => setCalcInfoOpen(false)}
+      >
+        <div className="space-y-3 text-sm text-ivory/90">
+          <ul className="space-y-2 text-xs leading-relaxed">
+            <li>
+              <strong className="text-ivory">Expected:</strong> Total asked
+              across all guest expenses.
+            </li>
+            <li>
+              <strong className="text-teal">Confirmed:</strong> Total payments
+              you have verified and confirmed.
+            </li>
+            <li>
+              <strong className="text-cyan">Awaiting:</strong> Payments
+              submitted by guests and waiting to be checked.
+            </li>
+            <li>
+              <strong className="text-coral">Outstanding:</strong> Sum over
+              guests of each guest&apos;s own remaining balance (one
+              guest&apos;s extra credit never hides another guest&apos;s debt).
+            </li>
+            <li>
+              <strong className="text-magenta">Credit:</strong> Sum over guests
+              of extra amounts paid above their assigned expenses.
+            </li>
+          </ul>
+
+          <p className="rounded-xl border border-white/10 bg-[#0B1026] px-3 py-2 text-xs text-muted">
+            Rejected payments are not counted anywhere.
+          </p>
+
+          <div className="rounded-xl border border-cyan/30 bg-[#0B1026] p-3 text-xs">
+            <p className="font-semibold text-cyan">
+              Expected - Confirmed - Awaiting = Outstanding - Credit
+            </p>
+            <p className="tabular-lining mt-1 text-ivory">
+              {formatInr(summary.expected)} - {formatInr(summary.confirmed)} -{' '}
+              {formatInr(summary.awaiting)} = {formatInr(summary.outstanding)} -{' '}
+              {formatInr(summary.overpaidCredit)}
+            </p>
+          </div>
+
+          <div className="flex justify-end pt-1">
+            <button
+              type="button"
+              onClick={() => setCalcInfoOpen(false)}
+              className={ADMIN_PRIMARY_BTN_CLASS}
+            >
+              Got it
+            </button>
+          </div>
+        </div>
       </AdminBottomSheet>
     </div>
   )

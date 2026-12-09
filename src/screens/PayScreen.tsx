@@ -5,12 +5,15 @@ import {
   ChevronDown,
   Clock3,
   Edit3,
+  HelpCircle,
   Lock,
   Plus,
   RotateCcw,
   Trash2,
+  X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   formatShortDate,
   tripRepo,
@@ -24,7 +27,7 @@ import {
 import { PaymentSheet, type PaySheetRequest } from '../components/PaymentSheet'
 import { ProfileButton } from '../components/ProfileMenu'
 import { notifyRepoError } from '../lib/errors'
-import { formatMoney, getTodayIstIsoDate } from '../lib/money'
+import { formatMoney, getTodayIstIsoDate, roundMoney, sumMoney } from '../lib/money'
 import {
   computeChargeBreakdown,
   formatSplitText,
@@ -109,6 +112,8 @@ const LOCKED_PREVIEW_PAYMENTS: Payment[] = [
     paidOn: '2026-12-04',
     status: 'confirmed',
     adminNote: '',
+    claimedAmount: null,
+    adjustKind: null,
     createdAt: '2026-12-04T12:00:00+05:30',
     updatedAt: '2026-12-04T12:00:00+05:30',
     confirmedAt: '2026-12-04T12:00:00+05:30',
@@ -125,6 +130,8 @@ const LOCKED_PREVIEW_PAYMENTS: Payment[] = [
     paidOn: '2026-12-06',
     status: 'submitted',
     adminNote: '',
+    claimedAmount: null,
+    adjustKind: null,
     createdAt: '2026-12-06T12:00:00+05:30',
     updatedAt: '2026-12-06T12:00:00+05:30',
     confirmedAt: null,
@@ -151,6 +158,7 @@ export function PayScreen() {
     null,
   )
   const [deletingBatchId, setDeletingBatchId] = useState<string | null>(null)
+  const [howItWorksOpen, setHowItWorksOpen] = useState(false)
   const intentLockRef = useRef(false)
 
   const payTitle = useText('pay.title')
@@ -244,6 +252,36 @@ export function PayScreen() {
     () => groupBatches(displayedPayments, chargesById),
     [chargesById, displayedPayments],
   )
+
+  useEffect(() => {
+    if (!import.meta.env.DEV || !isLoggedIn || loading) return
+    const hasCreditRow = displayedPayments.some(
+      (p) =>
+        p.chargeId === null &&
+        (p.status === 'confirmed' || p.status === 'submitted'),
+    )
+    if (hasCreditRow) return
+    const sumLeft = sumMoney(chargeItems.map((c) => c.left))
+    console.assert(
+      sumLeft === summary.stillToPay,
+      '[PayScreen] Sum of per-charge left differs from stillToPay with no credit rows remaining',
+      {
+        sumLeft,
+        stillToPay: summary.stillToPay,
+        chargeItems,
+        displayedPayments,
+      },
+    )
+  }, [chargeItems, displayedPayments, isLoggedIn, loading, summary.stillToPay])
+
+  useEffect(() => {
+    if (!howItWorksOpen) return
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setHowItWorksOpen(false)
+    }
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [howItWorksOpen])
 
   const progress = useMemo(() => {
     if (summary.total <= 0) {
@@ -376,9 +414,19 @@ export function PayScreen() {
             'linear-gradient(150deg, rgba(212,175,55,0.12) 0%, rgba(18,26,61,0.88) 55%, rgba(20,184,166,0.12) 100%)',
         }}
       >
-        <p className="caps-label text-gold/90">
-          {currentGuest ? `${currentGuest.name}'s Split` : 'Your Split'}
-        </p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="caps-label text-gold/90">
+            {currentGuest ? `${currentGuest.name}'s Split` : 'Your Split'}
+          </p>
+          <button
+            type="button"
+            onClick={() => isLoggedIn && setHowItWorksOpen(true)}
+            className="-my-2 inline-flex min-h-[44px] items-center gap-1 rounded-xl px-2 text-xs font-medium text-cyan/90 transition-colors hover:text-cyan"
+          >
+            <HelpCircle size={13} />
+            <span>How this works</span>
+          </button>
+        </div>
 
         {summary.extra > 0 ? (
           <p className="tabular-lining mt-1.5 font-display text-3xl font-semibold tracking-tight text-teal">
@@ -649,6 +697,33 @@ export function PayScreen() {
                   const statusMeta = BATCH_STATUS_BADGE[batch.status]
                   const isConfirmingDel = confirmDeleteBatchId === batch.batchId
                   const appliedLine = formatSplitText(batch.appliedTo)
+                  const hasAmountChange =
+                    batch.status === 'confirmed' &&
+                    batch.claimedAmount !== null &&
+                    roundMoney(batch.claimedAmount) !== roundMoney(batch.amount)
+
+                  let stillOweText = ''
+                  if (hasAmountChange && summary.stillToPay > 0) {
+                    const batchChargeIds = new Set(
+                      batch.rows
+                        .map((r) => r.chargeId)
+                        .filter((id): id is string => Boolean(id)),
+                    )
+                    const batchOpen = chargeItems.filter(
+                      (c) => c.left > 0 && batchChargeIds.has(c.id),
+                    )
+                    const openTargets =
+                      batchOpen.length > 0
+                        ? batchOpen
+                        : chargeItems.filter((c) => c.left > 0)
+                    if (openTargets.length === 1) {
+                      stillOweText = `You still owe ${formatMoney(openTargets[0].left)} for ${openTargets[0].title}`
+                    } else if (openTargets.length > 1) {
+                      stillOweText = `You still owe ${openTargets.map((c) => `${formatMoney(c.left)} for ${c.title}`).join(', ')}`
+                    } else {
+                      stillOweText = `You still owe ${formatMoney(summary.stillToPay)}`
+                    }
+                  }
 
                   return (
                     <article
@@ -688,10 +763,27 @@ export function PayScreen() {
                         <p className="text-[11px] text-muted">{batch.note}</p>
                       )}
 
-                      {batch.adminNote && (
-                        <p className="rounded-xl border border-white/10 bg-[#0B1026]/70 px-3 py-2 text-[11px] text-ivory/90">
-                          Organiser: {batch.adminNote}
-                        </p>
+                      {hasAmountChange ? (
+                        <div className="space-y-1 rounded-xl border border-gold/25 bg-[#0B1026]/70 px-3 py-2.5 text-[11px]">
+                          <p className="font-medium text-ivory">
+                            You entered {formatMoney(batch.claimedAmount!)} /
+                            Organiser confirmed {formatMoney(batch.amount)}
+                          </p>
+                          {batch.adminNote && (
+                            <p className="text-muted">{batch.adminNote}</p>
+                          )}
+                          {stillOweText && (
+                            <p className="font-medium text-gold">
+                              {stillOweText}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        batch.adminNote && (
+                          <p className="rounded-xl border border-white/10 bg-[#0B1026]/70 px-3 py-2 text-[11px] text-ivory/90">
+                            Organiser: {batch.adminNote}
+                          </p>
+                        )
                       )}
 
                       {batch.status === 'waiting' && (
@@ -789,6 +881,105 @@ export function PayScreen() {
         onSaved={handleSheetSaved}
         onAuthRequired={openLoginSheet}
       />
+
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {howItWorksOpen && (
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="how-it-works-title"
+                className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
+              >
+                <motion.button
+                  type="button"
+                  aria-label="Close how this works"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: prefersReducedMotion ? 0 : 0.18 }}
+                  onClick={() => setHowItWorksOpen(false)}
+                  className="fixed inset-0 bg-[#060916]/80"
+                />
+                <motion.div
+                  initial={
+                    prefersReducedMotion
+                      ? { opacity: 0 }
+                      : { y: 36, opacity: 0 }
+                  }
+                  animate={
+                    prefersReducedMotion ? { opacity: 1 } : { y: 0, opacity: 1 }
+                  }
+                  exit={
+                    prefersReducedMotion
+                      ? { opacity: 0 }
+                      : { y: 36, opacity: 0 }
+                  }
+                  transition={
+                    prefersReducedMotion
+                      ? { duration: 0.1 }
+                      : { type: 'spring', stiffness: 260, damping: 28 }
+                  }
+                  className="relative z-10 max-h-[92dvh] w-full max-w-[430px] overflow-y-auto rounded-t-3xl border border-gold/35 bg-[#121A3D] p-5 pb-[max(24px,env(safe-area-inset-bottom))] text-ivory shadow-[0_-12px_40px_rgba(0,0,0,0.55)] sm:rounded-3xl"
+                >
+                  <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20 sm:hidden" />
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="caps-label text-gold/90">Payments</p>
+                      <h2
+                        id="how-it-works-title"
+                        className="mt-0.5 font-display text-xl font-semibold text-ivory"
+                      >
+                        How this works
+                      </h2>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Close"
+                      onClick={() => setHowItWorksOpen(false)}
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-muted hover:text-ivory"
+                    >
+                      <X size={18} />
+                    </button>
+                  </div>
+
+                  <ul className="mt-4 space-y-2.5 text-xs leading-relaxed text-ivory/90">
+                    <li className="rounded-xl border border-white/10 bg-[#0B1026]/70 px-3.5 py-2.5">
+                      Your balance = what the organiser asked minus what
+                      you&apos;ve paid.
+                    </li>
+                    <li className="rounded-xl border border-white/10 bg-[#0B1026]/70 px-3.5 py-2.5">
+                      &quot;Waiting&quot; means the organiser hasn&apos;t
+                      checked it yet.
+                    </li>
+                    <li className="rounded-xl border border-white/10 bg-[#0B1026]/70 px-3.5 py-2.5">
+                      Payments are split across your expenses automatically
+                      (oldest due date first).
+                    </li>
+                    <li className="rounded-xl border border-white/10 bg-[#0B1026]/70 px-3.5 py-2.5">
+                      Extra money is kept as credit and used for your next
+                      expense.
+                    </li>
+                    <li className="rounded-xl border border-white/10 bg-[#0B1026]/70 px-3.5 py-2.5">
+                      The organiser may correct an amount if it differs from
+                      what arrived.
+                    </li>
+                  </ul>
+
+                  <button
+                    type="button"
+                    onClick={() => setHowItWorksOpen(false)}
+                    className="mt-4 flex min-h-[48px] w-full items-center justify-center rounded-2xl border border-teal/55 bg-teal/22 text-sm font-semibold text-ivory hover:bg-teal/30"
+                  >
+                    Got it
+                  </button>
+                </motion.div>
+              </div>
+            )}
+          </AnimatePresence>,
+          document.body,
+        )}
     </>
   )
 

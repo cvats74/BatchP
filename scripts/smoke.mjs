@@ -113,6 +113,21 @@ async function main() {
     pass('charge_balances select (unclaimed)', '[] (protected by RLS)')
   }
 
+  const { error: anonAdjustErr } = await supabase.rpc('admin_adjust_batch', {
+    p_batch_id: '00000000-0000-0000-0000-000000000000',
+    p_new_total: 90,
+    p_kind: 'returned',
+    p_note: '',
+  })
+  if (anonAdjustErr) {
+    pass('payments_v4.anon_admin_adjust_blocked', anonAdjustErr.message)
+  } else {
+    fail(
+      'payments_v4.anon_admin_adjust_blocked',
+      'Unclaimed anon unexpectedly called admin_adjust_batch',
+    )
+  }
+
   // 5. Read site_settings
   const { data: settingsData, error: settingsErr } = await supabase
     .from('site_settings')
@@ -168,13 +183,30 @@ async function main() {
 
     const { data: ownPayments, error: ownPaymentsErr } = await supabase
       .from('payments')
-      .select('id, batch_id, charge_id, amount, method, status, paid_on')
+      .select(
+        'id, batch_id, charge_id, amount, claimed_amount, adjust_kind, method, status, paid_on',
+      )
     if (ownPaymentsErr) {
       fail('payments select (claimed)', ownPaymentsErr.message)
     } else if (!Array.isArray(ownPayments)) {
       fail('payments select (claimed)', 'Expected array of own payments')
     } else {
       pass('payments select (claimed)', `${ownPayments.length} payment(s)`)
+    }
+
+    const { error: guestAdjustErr } = await supabase.rpc('admin_adjust_batch', {
+      p_batch_id: '00000000-0000-0000-0000-000000000000',
+      p_new_total: 90,
+      p_kind: 'returned',
+      p_note: '',
+    })
+    if (guestAdjustErr) {
+      pass('payments_v4.guest_admin_adjust_blocked', guestAdjustErr.message)
+    } else {
+      fail(
+        'payments_v4.guest_admin_adjust_blocked',
+        'Claimed guest unexpectedly called admin_adjust_batch',
+      )
     }
   } else {
     console.log(

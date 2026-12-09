@@ -55,6 +55,8 @@ async function main() {
   let testPayChargeId = null
   let testGuestAId = null
   let testGuestBId = null
+  let testGuestV4AId = null
+  let testGuestV4BId = null
   let testPollId = null
   let testScheduleId = null
   let testCoverPath = null
@@ -1084,7 +1086,326 @@ async function main() {
         }
       }
     }
+
+    // Payments v4 consistency & admin_adjust_batch smoke tests
+    const v4Suffix = randomUUID().replace(/-/g, '').slice(0, 4).toUpperCase()
+    const codeV4A = `V4A${v4Suffix}`
+    const codeV4B = `V4B${v4Suffix}`
+
+    const { data: gV4A, error: gV4AErr } = await adminClient
+      .from('guests')
+      .insert({
+        name: '__smoke_v4_a__',
+        nickname: 'Smoke V4A',
+        tagline: 'Smoke v4',
+        initials: '4A',
+        role: 'guest',
+        accent: 'teal',
+        rsvp_status: 'in',
+        invite_code: codeV4A,
+      })
+      .select('id')
+      .single()
+
+    if (gV4AErr || !gV4A?.id) {
+      fail('payments_v4.setup_guest_a', gV4AErr?.message ?? 'No row')
+    } else {
+      testGuestV4AId = gV4A.id
+      const guestV4AClient = makeClient()
+      await guestV4AClient.auth.signInAnonymously()
+      const { error: claimV4AErr } = await guestV4AClient.rpc('claim_guest', {
+        p_code: codeV4A,
+      })
+
+      if (claimV4AErr) {
+        fail('payments_v4.claim_guest_a', claimV4AErr.message)
+      } else {
+        // (a) Guest records Rs 80 with no expense -> credit row
+        const { data: creditRows, error: crErr } = await guestV4AClient.rpc(
+          'submit_payment_auto',
+          {
+            p_amount: 80,
+            p_method: 'upi',
+            p_reference: 'V4-CRED-80',
+            p_note: 'ahead 80',
+            p_paid_on: '2026-12-07',
+            p_charge_id: null,
+          },
+        )
+        const crArr = Array.isArray(creditRows) ? creditRows : []
+        if (
+          crErr ||
+          crArr.length !== 1 ||
+          crArr[0]?.charge_id !== null ||
+          Number(crArr[0]?.amount) !== 80
+        ) {
+          fail(
+            'payments_v4.credit_before_expense',
+            crErr?.message ?? JSON.stringify(creditRows),
+          )
+        } else {
+          // Admin adds Rs 100 expense -> trigger auto-applies Rs 80 credit to it
+          const { data: exp100, error: expErr } = await adminClient
+            .from('charges')
+            .insert({
+              guest_id: testGuestV4AId,
+              title: '__smoke_v4_exp__',
+              amount: 100,
+              currency: 'INR',
+              due_date: '2026-12-08',
+              admin_note: 'smoke v4',
+            })
+            .select('id')
+            .single()
+
+          if (expErr || !exp100?.id) {
+            fail('payments_v4.add_expense_100', expErr?.message ?? 'No charge')
+          } else {
+            const { data: afterExpPays } = await adminClient
+              .from('payments')
+              .select('id, charge_id, amount, status')
+              .eq('guest_id', testGuestV4AId)
+
+            const appliedRow = (afterExpPays ?? []).find(
+              (r) => r.charge_id === exp100.id,
+            )
+            const leftCreditRows = (afterExpPays ?? []).filter(
+              (r) => r.charge_id === null,
+            )
+
+            if (
+              !appliedRow ||
+              Number(appliedRow.amount) !== 80 ||
+              leftCreditRows.length !== 0
+            ) {
+              fail(
+                'payments_v4.credit_auto_applied',
+                JSON.stringify(afterExpPays),
+              )
+            } else {
+              pass(
+                'payments_v4.credit_auto_applied',
+                'Rs 80 credit auto-applied to new Rs 100 expense',
+              )
+
+              // Guest pays remaining Rs 20 -> no credit rows remain and expense is fully paid
+              const { data: pay20Rows, error: pay20Err } =
+                await guestV4AClient.rpc('submit_payment_auto', {
+                  p_amount: 20,
+                  p_method: 'upi',
+                  p_reference: 'V4-REST-20',
+                  p_note: 'rest 20',
+                  p_paid_on: '2026-12-07',
+                  p_charge_id: null,
+                })
+
+              await adminClient
+                .from('payments')
+                .update({
+                  status: 'confirmed',
+                  confirmed_at: new Date().toISOString(),
+                })
+                .eq('guest_id', testGuestV4AId)
+                .eq('status', 'submitted')
+
+              const { data: finalPaysA } = await adminClient
+                .from('payments')
+                .select('id, charge_id, amount, status')
+                .eq('guest_id', testGuestV4AId)
+              const { data: finalBalA } = await adminClient
+                .from('charge_balances')
+                .select('amount, confirmed_amount, pending_amount, status')
+                .eq('id', exp100.id)
+                .single()
+
+              const remainingCreditA = (finalPaysA ?? []).filter(
+                (r) => r.charge_id === null,
+              )
+
+              if (
+                pay20Err ||
+                !Array.isArray(pay20Rows) ||
+                remainingCreditA.length !== 0 ||
+                Number(finalBalA?.confirmed_amount) !== 100 ||
+                Number(finalBalA?.pending_amount) !== 0 ||
+                finalBalA?.status !== 'confirmed'
+              ) {
+                fail(
+                  'payments_v4.credit_plus_topup_fully_paid',
+                  pay20Err?.message ??
+                    JSON.stringify({ finalPaysA, finalBalA }),
+                )
+              } else {
+                pass(
+                  'payments_v4.credit_plus_topup_fully_paid',
+                  'Rs 80 + Rs 20 settled Rs 100 expense with 0 credit rows remaining',
+                )
+              }
+            }
+          }
+        }
+      }
+    }
+
+    const { data: gV4B, error: gV4BErr } = await adminClient
+      .from('guests')
+      .insert({
+        name: '__smoke_v4_b__',
+        nickname: 'Smoke V4B',
+        tagline: 'Smoke v4',
+        initials: '4B',
+        role: 'guest',
+        accent: 'gold',
+        rsvp_status: 'in',
+        invite_code: codeV4B,
+      })
+      .select('id')
+      .single()
+
+    if (gV4BErr || !gV4B?.id) {
+      fail('payments_v4.setup_guest_b', gV4BErr?.message ?? 'No row')
+    } else {
+      testGuestV4BId = gV4B.id
+      const { data: chB, error: chBErr } = await adminClient
+        .from('charges')
+        .insert({
+          guest_id: testGuestV4BId,
+          title: '__smoke_v4_villa__',
+          amount: 100,
+          currency: 'INR',
+          due_date: '2026-12-08',
+          admin_note: 'smoke v4 adjust',
+        })
+        .select('id')
+        .single()
+
+      if (chBErr || !chB?.id) {
+        fail('payments_v4.setup_charge_b', chBErr?.message ?? 'No charge')
+      } else {
+        const guestV4BClient = makeClient()
+        await guestV4BClient.auth.signInAnonymously()
+        const { error: claimV4BErr } = await guestV4BClient.rpc(
+          'claim_guest',
+          { p_code: codeV4B },
+        )
+
+        if (claimV4BErr) {
+          fail('payments_v4.claim_guest_b', claimV4BErr.message)
+        } else {
+          const { data: bSubmitRows, error: bSubErr } =
+            await guestV4BClient.rpc('submit_payment_auto', {
+              p_amount: 100,
+              p_method: 'upi',
+              p_reference: 'V4-ADJ-100',
+              p_note: 'sent 100',
+              p_paid_on: '2026-12-07',
+              p_charge_id: null,
+            })
+
+          const batchV4BId = Array.isArray(bSubmitRows)
+            ? bSubmitRows[0]?.batch_id
+            : null
+
+          if (bSubErr || !batchV4BId) {
+            fail(
+              'payments_v4.submit_100',
+              bSubErr?.message ?? JSON.stringify(bSubmitRows),
+            )
+          } else {
+            // (c) Non-admin cannot call admin_adjust_batch
+            const { error: anonAdjErr } = await anonClient.rpc(
+              'admin_adjust_batch',
+              {
+                p_batch_id: batchV4BId,
+                p_new_total: 90,
+                p_kind: 'returned',
+                p_note: '',
+              },
+            )
+            const { error: guestAdjErr } = await guestV4BClient.rpc(
+              'admin_adjust_batch',
+              {
+                p_batch_id: batchV4BId,
+                p_new_total: 90,
+                p_kind: 'returned',
+                p_note: '',
+              },
+            )
+            if (anonAdjErr && guestAdjErr) {
+              pass(
+                'payments_v4.non_admin_adjust_blocked',
+                'unclaimed anon & guest blocked from admin_adjust_batch',
+              )
+            } else {
+              fail(
+                'payments_v4.non_admin_adjust_blocked',
+                'Non-admin unexpectedly called admin_adjust_batch',
+              )
+            }
+
+            // (b) Admin adjusts Rs 100 -> Rs 90 with kind 'returned'
+            const { data: adjRows, error: adjErr } = await adminClient.rpc(
+              'admin_adjust_batch',
+              {
+                p_batch_id: batchV4BId,
+                p_new_total: 90,
+                p_kind: 'returned',
+                p_note: '',
+              },
+            )
+            const adjArr = Array.isArray(adjRows) ? adjRows : []
+            const adjRow = adjArr[0]
+            const { data: balB } = await adminClient
+              .from('charge_balances')
+              .select('amount, confirmed_amount, pending_amount, status')
+              .eq('id', chB.id)
+              .single()
+
+            const guestRemainingB = Math.max(
+              0,
+              Number(balB?.amount ?? 0) -
+                Number(balB?.confirmed_amount ?? 0) -
+                Number(balB?.pending_amount ?? 0),
+            )
+
+            if (
+              adjErr ||
+              adjArr.length === 0 ||
+              Number(adjRow?.amount) !== 90 ||
+              adjRow?.status !== 'confirmed' ||
+              Number(adjRow?.claimed_amount) !== 100 ||
+              adjRow?.adjust_kind !== 'returned' ||
+              typeof adjRow?.admin_note !== 'string' ||
+              !adjRow.admin_note.toLowerCase().includes('returned') ||
+              Number(balB?.confirmed_amount) !== 90 ||
+              Number(balB?.pending_amount) !== 0 ||
+              guestRemainingB !== 10
+            ) {
+              fail(
+                'payments_v4.admin_adjust_batch_returned',
+                adjErr?.message ?? JSON.stringify({ adjArr, balB }),
+              )
+            } else {
+              pass(
+                'payments_v4.admin_adjust_batch_returned',
+                `claimed=100, confirmed=90, note="${adjRow.admin_note}", remaining=${guestRemainingB}`,
+              )
+            }
+          }
+        }
+      }
+    }
   } finally {
+    if (testGuestV4AId) {
+      await adminClient.from('payments').delete().eq('guest_id', testGuestV4AId)
+      await adminClient.from('charges').delete().eq('guest_id', testGuestV4AId)
+      await adminClient.from('guests').delete().eq('id', testGuestV4AId)
+    }
+    if (testGuestV4BId) {
+      await adminClient.from('payments').delete().eq('guest_id', testGuestV4BId)
+      await adminClient.from('charges').delete().eq('guest_id', testGuestV4BId)
+      await adminClient.from('guests').delete().eq('id', testGuestV4BId)
+    }
     if (testGuestAId) {
       await adminClient.from('payments').delete().eq('guest_id', testGuestAId)
       await adminClient.from('charges').delete().eq('guest_id', testGuestAId)

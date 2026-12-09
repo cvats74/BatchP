@@ -1,6 +1,6 @@
 import { mapRpcError, RepoError } from '../lib/errors'
 import { processCoverFile, processPosterFile } from '../lib/image'
-import { computeChargeBalance, formatMoney, roundMoney } from '../lib/money'
+import { computeChargeBalance, roundMoney } from '../lib/money'
 import {
   DEFAULT_SITE_CONFIG,
   normalizeAppearance,
@@ -22,6 +22,7 @@ import type {
   GuestRole,
   LayoutSettings,
   Payment,
+  PaymentAdjustKind,
   PaymentMethod,
   PaymentStatus,
   RsvpStatus,
@@ -260,6 +261,8 @@ interface PaymentTableRow {
   paid_on: string
   status: PaymentStatus
   admin_note: string | null
+  claimed_amount?: number | string | null
+  adjust_kind?: PaymentAdjustKind | null
   created_at: string
   updated_at: string
   confirmed_at: string | null
@@ -381,6 +384,14 @@ function mapPaymentAdminRow(row: PaymentTableRow): AdminPayment {
     paidOn: row.paid_on,
     status: row.status,
     adminNote: row.admin_note ?? '',
+    claimedAmount:
+      row.claimed_amount !== null && row.claimed_amount !== undefined
+        ? roundMoney(Number(row.claimed_amount))
+        : null,
+    adjustKind:
+      row.adjust_kind === 'corrected' || row.adjust_kind === 'returned'
+        ? row.adjust_kind
+        : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     confirmedAt: row.confirmed_at ?? null,
@@ -791,7 +802,7 @@ export const adminRepo = {
     const { data, error } = await client
       .from('payments')
       .select(
-        'id, batch_id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, created_at, updated_at, confirmed_at, guests(name), charges(title)',
+        'id, batch_id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, claimed_amount, adjust_kind, created_at, updated_at, confirmed_at, guests(name), charges(title)',
       )
       .order('created_at', { ascending: false })
 
@@ -836,57 +847,35 @@ export const adminRepo = {
     }
   },
 
-  async adjustAndConfirmBatchAdmin(
-    updates: Array<{
-      id: string
-      amount: number
-      originalAmount: number
-      existingAdminNote?: string
-    }>,
+  async adjustBatch(
+    batchId: string,
+    newTotal: number,
+    kind: PaymentAdjustKind,
+    note = '',
   ): Promise<void> {
     const client = requireSupabase()
-    if (updates.length === 0) return
-    const now = new Date().toISOString()
-
-    for (const item of updates) {
-      const cleanNew = roundMoney(item.amount)
-      if (!Number.isFinite(cleanNew) || cleanNew <= 0 || cleanNew > 1000000) {
-        throw new RepoError(
-          'bad_amount',
-          'Adjusted amounts must be between Rs 0.01 and Rs 10,00,000.',
-        )
-      }
+    const cleanNew = roundMoney(newTotal)
+    if (!Number.isFinite(cleanNew) || cleanNew <= 0 || cleanNew > 1000000) {
+      throw new RepoError(
+        'bad_amount',
+        'Enter an amount between Rs 0.01 and Rs 10,00,000.',
+      )
     }
+    if (kind !== 'corrected' && kind !== 'returned') {
+      throw new RepoError(
+        'bad_kind',
+        'Pick whether the amount was corrected or returned.',
+      )
+    }
+    const { error } = await client.rpc('admin_adjust_batch', {
+      p_batch_id: batchId,
+      p_new_total: cleanNew,
+      p_kind: kind,
+      p_note: note.trim().slice(0, 100),
+    })
 
-    const results = await Promise.all(
-      updates.map((item) => {
-        const cleanNew = roundMoney(item.amount)
-        const changed = cleanNew !== roundMoney(item.originalAmount)
-        const auditLine = changed
-          ? `Adjusted from ${formatMoney(item.originalAmount)} to ${formatMoney(cleanNew)}`
-          : ''
-        const prev = (item.existingAdminNote ?? '').trim()
-        const combinedNote = auditLine
-          ? prev
-            ? `${prev} · ${auditLine}`
-            : auditLine
-          : prev
-
-        return client
-          .from('payments')
-          .update({
-            amount: cleanNew,
-            status: 'confirmed',
-            admin_note: combinedNote,
-            confirmed_at: now,
-          })
-          .eq('id', item.id)
-      }),
-    )
-
-    const failed = results.find((r) => r.error)
-    if (failed?.error) {
-      throw mapRpcError(failed.error, 'Unable to adjust and confirm batch.')
+    if (error) {
+      throw mapRpcError(error, 'Unable to adjust and confirm batch.')
     }
   },
 
@@ -946,7 +935,7 @@ export const adminRepo = {
       .update({ charge_id: chargeId })
       .eq('id', paymentId)
       .select(
-        'id, batch_id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, created_at, updated_at, confirmed_at, guests(name), charges(title)',
+        'id, batch_id, guest_id, charge_id, amount, method, reference, note, paid_on, status, admin_note, claimed_amount, adjust_kind, created_at, updated_at, confirmed_at, guests(name), charges(title)',
       )
       .single()
 

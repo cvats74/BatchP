@@ -8,6 +8,8 @@ export type PaymentMethod = 'upi' | 'cash' | 'bank' | 'other'
 
 export type PaymentStatus = 'submitted' | 'confirmed' | 'rejected'
 
+export type PaymentAdjustKind = 'corrected' | 'returned'
+
 export type ChargeBalanceState =
   | 'unpaid'
   | 'partial'
@@ -111,6 +113,8 @@ export interface Payment {
   paidOn: string
   status: PaymentStatus
   adminNote: string
+  claimedAmount: number | null
+  adjustKind: PaymentAdjustKind | null
   createdAt: string
   updatedAt: string
   confirmedAt: string | null
